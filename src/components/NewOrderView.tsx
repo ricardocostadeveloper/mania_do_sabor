@@ -70,12 +70,49 @@ const CATEGORY_BADGES: Record<DishCategory, string> = {
 };
 
 const PEDRA_COMBO_OPTIONS = [
-  { id: "mania-1", label: "MANIA 1", detail: "Arroz, Farofa e Salada" },
-  { id: "mania-2", label: "MANIA 2", detail: "Arroz, Farofa, Salada e Batatonese" },
-  { id: "mania-3", label: "MANIA 3", detail: "Arroz, Farofa, Salada e Vatapá" },
-  { id: "mania-4", label: "MANIA 4", detail: "Arroz, Farofa, Salada e Creme do Chef" },
-  { id: "mania-5", label: "MANIA 5", detail: "Arroz, Farofa, Salada, Batatonese, Vatapá e Creme do Chef" },
-  { id: "kids", label: "Prato Kids", detail: "Arroz e Farofa" },
+  {
+    id: "mania-1",
+    label: "MANIA 1",
+    detail: "Arroz, Farofa e Salada",
+    garnishes: ["Arroz", "Farofa", "Salada"],
+  },
+  {
+    id: "mania-2",
+    label: "MANIA 2",
+    detail: "Arroz, Farofa, Salada e Batatonese",
+    garnishes: ["Arroz", "Farofa", "Salada", "Batatonese"],
+  },
+  {
+    id: "mania-3",
+    label: "MANIA 3",
+    detail: "Arroz, Farofa, Salada e Vatapá",
+    garnishes: ["Arroz", "Farofa", "Salada", "Vatapá"],
+  },
+  {
+    id: "mania-4",
+    label: "MANIA 4",
+    detail: "Arroz, Farofa, Salada e Creme do Chef",
+    garnishes: ["Arroz", "Farofa", "Salada", "Creme do Chef"],
+  },
+  {
+    id: "mania-5",
+    label: "MANIA 5",
+    detail: "Arroz, Farofa, Salada, Batatonese, Vatapá e Creme do Chef",
+    garnishes: [
+      "Arroz",
+      "Farofa",
+      "Salada",
+      "Batatonese",
+      "Vatapá",
+      "Creme do Chef",
+    ],
+  },
+  {
+    id: "kids",
+    label: "Prato Kids",
+    detail: "Arroz e Farofa",
+    garnishes: ["Arroz", "Farofa"],
+  },
 ] as const;
 
 function getPedraSlotCount(dish: Dish | undefined): number {
@@ -123,6 +160,9 @@ export function NewOrderView({
   const [selectedDishId, setSelectedDishId] = useState<string>("");
   const [selectedMeatId, setSelectedMeatId] = useState<string>("");
   const [pedraChoices, setPedraChoices] = useState<string[]>([]);
+  const [pedraRemovedGarnishes, setPedraRemovedGarnishes] = useState<
+    Record<number, string[]>
+  >({});
   const [servingMode, setServingMode] = useState<ServingMode>("completo");
   const [selectedGarnishIds, setSelectedGarnishIds] = useState<string[]>([]);
   const [extraGarnishIds, setExtraGarnishIds] = useState<string[]>([]);
@@ -154,6 +194,7 @@ export function NewOrderView({
   const handleDeselectDish = () => {
     setSelectedDishId("");
     setPedraChoices([]);
+    setPedraRemovedGarnishes({});
     setSelectedGarnishIds([]);
     setExtraGarnishIds([]);
     setExtraDrinkId("");
@@ -169,6 +210,7 @@ export function NewOrderView({
     setSelectedDishId(dish.id);
     const slots = getPedraSlotCount(dish);
     setPedraChoices(slots > 0 ? Array.from({ length: slots }, () => "MANIA 1") : []);
+    setPedraRemovedGarnishes({});
     const nextMode: ServingMode =
       dish.price_completo !== null ? "completo" : "unico";
     setServingMode(nextMode);
@@ -292,7 +334,12 @@ export function NewOrderView({
       pedraSlotCount > 0
         ? `Pratos: ${pedraChoices
             .slice(0, pedraSlotCount)
-            .map((p, idx) => `${idx + 1}º ${p}`)
+            .map((p, idx) => {
+              const removed = pedraRemovedGarnishes[idx] ?? [];
+              return removed.length > 0
+                ? `${idx + 1}º ${p} (SEM: ${removed.join(", ")})`
+                : `${idx + 1}º ${p}`;
+            })
             .join(" | ")}`
         : "";
     const trimmedNotes = itemNotes.trim();
@@ -325,6 +372,7 @@ export function NewOrderView({
     setSelectedDishId("");
     setSelectedMeatId("");
     setPedraChoices([]);
+    setPedraRemovedGarnishes({});
     setSelectedGarnishIds([]);
     setExtraGarnishIds([]);
     setDoneness("Ao ponto");
@@ -794,6 +842,12 @@ export function NewOrderView({
               <div className="mt-3 space-y-3">
                 {Array.from({ length: pedraSlotCount }, (_, slotIdx) => {
                   const currentChoice = pedraChoices[slotIdx] ?? "MANIA 1";
+                  const selectedOpt =
+                    PEDRA_COMBO_OPTIONS.find(
+                      (o) => o.label === currentChoice
+                    ) ?? PEDRA_COMBO_OPTIONS[0];
+                  const removedInSlot = pedraRemovedGarnishes[slotIdx] ?? [];
+
                   return (
                     <div
                       key={slotIdx}
@@ -809,13 +863,17 @@ export function NewOrderView({
                             <button
                               key={opt.id}
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
                                 setPedraChoices((prev) => {
                                   const next = [...prev];
                                   next[slotIdx] = opt.label;
                                   return next;
-                                })
-                              }
+                                });
+                                setPedraRemovedGarnishes((prev) => ({
+                                  ...prev,
+                                  [slotIdx]: [],
+                                }));
+                              }}
                               className={`rounded-xl border px-2.5 py-2 text-left transition ${
                                 active
                                   ? "border-[#ff7a00] bg-[#ff7a00] text-white shadow-xs"
@@ -835,6 +893,48 @@ export function NewOrderView({
                             </button>
                           );
                         })}
+                      </div>
+
+                      {/* Guarnições do prato selecionado neste slot (desmarcar o que não quer) */}
+                      <div className="mt-2.5 border-t border-stone-200/80 pt-2.5">
+                        <div className="text-[11px] font-bold text-stone-600">
+                          Guarnições do {slotIdx + 1}º Prato{" "}
+                          <span className="font-normal text-stone-400">
+                            (desmarque o que não quiser):
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {selectedOpt.garnishes.map((garnName) => {
+                            const isRemoved = removedInSlot.includes(garnName);
+                            return (
+                              <button
+                                key={garnName}
+                                type="button"
+                                onClick={() =>
+                                  setPedraRemovedGarnishes((prev) => {
+                                    const cur = prev[slotIdx] ?? [];
+                                    const next = cur.includes(garnName)
+                                      ? cur.filter((g) => g !== garnName)
+                                      : [...cur, garnName];
+                                    return { ...prev, [slotIdx]: next };
+                                  })
+                                }
+                                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                                  isRemoved
+                                    ? "border-red-300 bg-red-50 text-red-700 line-through"
+                                    : "border-emerald-300 bg-emerald-50 text-emerald-800"
+                                }`}
+                              >
+                                {!isRemoved ? (
+                                  <Check className="h-3 w-3" />
+                                ) : (
+                                  <X className="h-3 w-3" />
+                                )}
+                                {isRemoved ? `SEM ${garnName}` : garnName}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
                   );
