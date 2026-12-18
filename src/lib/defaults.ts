@@ -221,7 +221,7 @@ export const DEFAULT_MENU: MenuData = {
       name: "Carne na Pedra (Para 2 pessoas)",
       category: "promocao",
       description:
-        "Escolha entre os pratos MS1, MS2, MS3 ou MS4 • Opcional: Adicional de batata frita (+R$ 10,00).",
+        "Escolha 2 pratos entre MANIA 1 a 5 ou Prato Kids (só Arroz e Farofa).",
       price: 70,
       price_completo: null,
       meat_ids: ["meat-carne-pedra"],
@@ -238,7 +238,7 @@ export const DEFAULT_MENU: MenuData = {
       name: "Carne na Pedra (Para 3 pessoas)",
       category: "promocao",
       description:
-        "Escolha entre os pratos MS1, MS2, MS3 ou MS4 • Opcional: Adicional de batata frita (+R$ 10,00).",
+        "Escolha 3 pratos entre MANIA 1 a 5 ou Prato Kids (só Arroz e Farofa).",
       price: 100,
       price_completo: null,
       meat_ids: ["meat-carne-pedra"],

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useMemo, useState } from "react";
 import {
@@ -69,6 +69,24 @@ const CATEGORY_BADGES: Record<DishCategory, string> = {
   sobremesa: "Doce",
 };
 
+const PEDRA_COMBO_OPTIONS = [
+  { id: "mania-1", label: "MANIA 1", detail: "Arroz, Farofa e Salada" },
+  { id: "mania-2", label: "MANIA 2", detail: "Arroz, Farofa, Salada e Batatonese" },
+  { id: "mania-3", label: "MANIA 3", detail: "Arroz, Farofa, Salada e Vatapá" },
+  { id: "mania-4", label: "MANIA 4", detail: "Arroz, Farofa, Salada e Creme do Chef" },
+  { id: "mania-5", label: "MANIA 5", detail: "Arroz, Farofa, Salada, Batatonese, Vatapá e Creme do Chef" },
+  { id: "kids", label: "Prato Kids", detail: "Arroz e Farofa" },
+] as const;
+
+function getPedraSlotCount(dish: Dish | undefined): number {
+  if (!dish) return 0;
+  const n = dish.name.toLowerCase();
+  if (!n.includes("carne na pedra")) return 0;
+  if (n.includes("3 pessoas")) return 3;
+  if (n.includes("2 pessoas")) return 2;
+  return 0;
+}
+
 export function NewOrderView({
   menu,
   unit,
@@ -104,6 +122,7 @@ export function NewOrderView({
 
   const [selectedDishId, setSelectedDishId] = useState<string>("");
   const [selectedMeatId, setSelectedMeatId] = useState<string>("");
+  const [pedraChoices, setPedraChoices] = useState<string[]>([]);
   const [servingMode, setServingMode] = useState<ServingMode>("completo");
   const [selectedGarnishIds, setSelectedGarnishIds] = useState<string[]>([]);
   const [extraGarnishIds, setExtraGarnishIds] = useState<string[]>([]);
@@ -134,6 +153,7 @@ export function NewOrderView({
 
   const handleDeselectDish = () => {
     setSelectedDishId("");
+    setPedraChoices([]);
     setSelectedGarnishIds([]);
     setExtraGarnishIds([]);
     setExtraDrinkId("");
@@ -147,6 +167,8 @@ export function NewOrderView({
       return;
     }
     setSelectedDishId(dish.id);
+    const slots = getPedraSlotCount(dish);
+    setPedraChoices(slots > 0 ? Array.from({ length: slots }, () => "MANIA 1") : []);
     const nextMode: ServingMode =
       dish.price_completo !== null ? "completo" : "unico";
     setServingMode(nextMode);
@@ -262,8 +284,24 @@ export function NewOrderView({
     selectedDish.category !== "bebida" &&
     selectedDish.category !== "sobremesa";
 
+  const pedraSlotCount = getPedraSlotCount(selectedDish);
+
   const buildCurrentCartItem = (): CartItem | null => {
     if (!selectedDish) return null;
+    const comboSummary =
+      pedraSlotCount > 0
+        ? `Pratos: ${pedraChoices
+            .slice(0, pedraSlotCount)
+            .map((p, idx) => `${idx + 1}º ${p}`)
+            .join(" | ")}`
+        : "";
+    const trimmedNotes = itemNotes.trim();
+    const finalItemNotes = comboSummary
+      ? trimmedNotes
+        ? `${comboSummary} • ${trimmedNotes}`
+        : comboSummary
+      : trimmedNotes;
+
     return {
       tempId: crypto.randomUUID(),
       dish: selectedDish,
@@ -279,13 +317,14 @@ export function NewOrderView({
       quantity,
       unit_price: currentUnitPrice,
       subtotal: currentSubtotal,
-      item_notes: itemNotes,
+      item_notes: finalItemNotes,
     };
   };
 
   const resetCurrentItem = () => {
     setSelectedDishId("");
     setSelectedMeatId("");
+    setPedraChoices([]);
     setSelectedGarnishIds([]);
     setExtraGarnishIds([]);
     setDoneness("Ao ponto");
@@ -738,8 +777,76 @@ export function NewOrderView({
             </section>
           )}
 
+          {/* Seleção de Pratos da Carne na Pedra (2 ou 3 pratos: Mania 1-5 ou Prato Kids) */}
+          {selectedDish && pedraSlotCount > 0 && (
+            <section className="rounded-2xl border border-[#ff7a00]/40 bg-white p-4 shadow-xs">
+              <div>
+                <h2 className="text-sm font-bold text-[#0f146d]">
+                  Escolha os {pedraSlotCount} Pratos da Carne na Pedra
+                </h2>
+                <p className="mt-0.5 text-xs text-stone-500">
+                  Escolha entre <strong>MANIA 1 a 5</strong> ou{" "}
+                  <strong>Prato Kids</strong> (só Arroz e Farofa — exclusivo da
+                  Carne na Pedra).
+                </p>
+              </div>
+
+              <div className="mt-3 space-y-3">
+                {Array.from({ length: pedraSlotCount }, (_, slotIdx) => {
+                  const currentChoice = pedraChoices[slotIdx] ?? "MANIA 1";
+                  return (
+                    <div
+                      key={slotIdx}
+                      className="rounded-xl border border-stone-200 bg-stone-50/70 p-3"
+                    >
+                      <div className="text-xs font-extrabold uppercase text-[#0f146d]">
+                        {slotIdx + 1}º Prato
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                        {PEDRA_COMBO_OPTIONS.map((opt) => {
+                          const active = currentChoice === opt.label;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() =>
+                                setPedraChoices((prev) => {
+                                  const next = [...prev];
+                                  next[slotIdx] = opt.label;
+                                  return next;
+                                })
+                              }
+                              className={`rounded-xl border px-2.5 py-2 text-left transition ${
+                                active
+                                  ? "border-[#ff7a00] bg-[#ff7a00] text-white shadow-xs"
+                                  : "border-stone-200 bg-white text-stone-800 hover:border-[#ff7a00]/60"
+                              }`}
+                            >
+                              <div className="text-xs font-extrabold">
+                                {opt.label}
+                              </div>
+                              <div
+                                className={`mt-0.5 text-[10px] leading-tight ${
+                                  active ? "text-orange-50" : "text-stone-500"
+                                }`}
+                              >
+                                {opt.detail}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {/* Acompanhamentos inclusos (já vêm marcados — desmarcar o que o cliente não quer) */}
-          {selectedDish && dishDefaultGarnishes.length > 0 && (
+          {selectedDish &&
+            pedraSlotCount === 0 &&
+            dishDefaultGarnishes.length > 0 && (
             <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
