@@ -225,18 +225,18 @@ grant all privileges on all sequences in schema public to service_role;
 do $$
 declare
   v_unit_id uuid;
-  m_bife uuid; m_frango uuid; m_carne_assada uuid; m_calabresa uuid;
-  m_bisteca uuid; m_peixe uuid; m_parmegiana uuid; m_strogonoff uuid;
-  g_arroz uuid; g_feijao uuid; g_farofa uuid; g_vinagrete uuid; g_salada uuid;
-  g_fritas uuid; g_macarrao uuid; g_pure uuid;
-  v_all_garnishes uuid[];
-  v_simples_garnishes uuid[];
+  m_carne uuid; m_frango uuid; m_mista uuid;
+  m_coxao_mole uuid; m_peito_frango uuid; m_carne_pedra uuid;
+  g_arroz uuid; g_farofa uuid; g_salada uuid; g_batatonese uuid;
+  g_vatapa uuid; g_creme_chef uuid; g_batata_frita uuid;
+  v_prato_proteins uuid[];
+  v_mania_1 uuid[]; v_mania_2 uuid[]; v_mania_3 uuid[]; v_mania_4 uuid[]; v_mania_5 uuid[];
   d_refri_lata uuid; d_coca_1l uuid; d_coca_2l uuid; d_guarana_1l uuid;
   d_suco_500 uuid; d_suco_1l uuid; d_agua uuid; d_agua_gas uuid;
 begin
   if not exists (select 1 from public.units) then
     insert into public.units (name, address, active)
-    values ('Mania do Sabor — Matriz', 'Loja Principal • Atendimento & Delivery', true)
+    values ('Mania do Sabor — Matriz', 'Pix: Fernanda de Lima Moreira (Banco Mercado Pago)', true)
     returning id into v_unit_id;
   else
     select id into v_unit_id from public.units limit 1;
@@ -253,25 +253,22 @@ begin
   end if;
 
   if not exists (select 1 from public.meats) then
-    insert into public.meats (name, sort_order) values ('Bife Acebolado', 1) returning id into m_bife;
-    insert into public.meats (name, sort_order) values ('Frango Grelhado', 2) returning id into m_frango;
-    insert into public.meats (name, sort_order) values ('Carne Assada', 3) returning id into m_carne_assada;
-    insert into public.meats (name, sort_order) values ('Calabresa Acebolada', 4) returning id into m_calabresa;
-    insert into public.meats (name, sort_order) values ('Bisteca Suína', 5) returning id into m_bisteca;
-    insert into public.meats (name, sort_order) values ('Peixe Frito', 6) returning id into m_peixe;
-    insert into public.meats (name, sort_order) values ('Filé à Parmegiana', 7) returning id into m_parmegiana;
-    insert into public.meats (name, sort_order) values ('Strogonoff', 8) returning id into m_strogonoff;
+    insert into public.meats (name, sort_order) values ('Carne', 1) returning id into m_carne;
+    insert into public.meats (name, sort_order) values ('Frango', 2) returning id into m_frango;
+    insert into public.meats (name, sort_order) values ('Mista', 3) returning id into m_mista;
+    insert into public.meats (name, sort_order) values ('Carne Coxão Mole', 4) returning id into m_coxao_mole;
+    insert into public.meats (name, sort_order) values ('Peito de Frango', 5) returning id into m_peito_frango;
+    insert into public.meats (name, sort_order) values ('Carne na Pedra', 6) returning id into m_carne_pedra;
   end if;
 
   if not exists (select 1 from public.garnishes) then
-    insert into public.garnishes (name, extra_price, sort_order) values ('Arroz Branco', 5.00, 1) returning id into g_arroz;
-    insert into public.garnishes (name, extra_price, sort_order) values ('Feijão', 6.00, 2) returning id into g_feijao;
-    insert into public.garnishes (name, extra_price, sort_order) values ('Farofa', 4.00, 3) returning id into g_farofa;
-    insert into public.garnishes (name, extra_price, sort_order) values ('Vinagrete', 5.00, 4) returning id into g_vinagrete;
-    insert into public.garnishes (name, extra_price, sort_order) values ('Salada', 6.00, 5) returning id into g_salada;
-    insert into public.garnishes (name, extra_price, sort_order) values ('Batata Frita', 10.00, 6) returning id into g_fritas;
-    insert into public.garnishes (name, extra_price, sort_order) values ('Macarrão', 7.00, 7) returning id into g_macarrao;
-    insert into public.garnishes (name, extra_price, sort_order) values ('Purê de Batata', 7.00, 8) returning id into g_pure;
+    insert into public.garnishes (name, extra_price, sort_order) values ('Arroz', 5.00, 1) returning id into g_arroz;
+    insert into public.garnishes (name, extra_price, sort_order) values ('Farofa', 4.00, 2) returning id into g_farofa;
+    insert into public.garnishes (name, extra_price, sort_order) values ('Salada', 5.00, 3) returning id into g_salada;
+    insert into public.garnishes (name, extra_price, sort_order) values ('Batatonese', 7.00, 4) returning id into g_batatonese;
+    insert into public.garnishes (name, extra_price, sort_order) values ('Vatapá', 7.00, 5) returning id into g_vatapa;
+    insert into public.garnishes (name, extra_price, sort_order) values ('Creme do Chef', 8.00, 6) returning id into g_creme_chef;
+    insert into public.garnishes (name, extra_price, sort_order) values ('Batata Frita', 10.00, 7) returning id into g_batata_frita;
   end if;
 
   if not exists (select 1 from public.drinks) then
@@ -286,29 +283,31 @@ begin
   end if;
 
   if not exists (select 1 from public.dishes) then
-    v_all_garnishes := array[g_arroz, g_feijao, g_farofa, g_vinagrete, g_salada];
-    v_simples_garnishes := array[g_arroz, g_feijao];
+    v_prato_proteins := array[m_carne, m_frango, m_mista];
+    v_mania_1 := array[g_arroz, g_farofa, g_salada];
+    v_mania_2 := array[g_arroz, g_farofa, g_salada, g_batatonese];
+    v_mania_3 := array[g_arroz, g_farofa, g_salada, g_vatapa];
+    v_mania_4 := array[g_arroz, g_farofa, g_salada, g_creme_chef];
+    v_mania_5 := array[g_arroz, g_farofa, g_salada, g_batatonese, g_vatapa, g_creme_chef];
 
     insert into public.dishes (dish_number, name, category, description, price, price_completo, meat_ids, garnish_ids, simples_garnish_ids, included_drink_id, sort_order) values
-    (1, 'Prato Executivo Carne', 'prato', 'Simples (arroz e feijão) ou Completo com acompanhamentos', 20.00, 28.00, array[m_bife], v_all_garnishes, v_simples_garnishes, null, 1),
-    (2, 'Prato Executivo Frango', 'prato', 'Simples (arroz e feijão) ou Completo com acompanhamentos', 18.00, 25.00, array[m_frango], v_all_garnishes, v_simples_garnishes, null, 2),
-    (3, 'Filé à Parmegiana', 'prato', 'Acompanha arroz, purê ou fritas e salada', 26.00, 35.00, array[m_parmegiana], array[g_arroz, g_pure, g_fritas, g_salada], array[g_arroz, g_fritas], null, 3),
-    (4, 'Strogonoff de Frango ou Carne', 'prato', 'Servido com arroz branco e batata', 24.00, null, array[m_strogonoff], array[g_arroz, g_fritas, g_salada], array[g_arroz], null, 4),
-    (5, 'Lasanha da Casa', 'prato', 'Porção individual ou completa com acompanhamentos', 22.00, 32.00, '{}', array[g_arroz, g_salada], '{}', null, 5),
-    (6, 'Peixe Frito com Acompanhamentos', 'prato', 'Simples ou Completo', 25.00, 35.00, array[m_peixe], v_all_garnishes, v_simples_garnishes, null, 6),
-    (7, 'Combo Almoço + Refri Lata', 'promocao', 'Prato completo do dia + Refrigerante Lata 350ml', 30.00, null, array[m_bife], v_all_garnishes, v_all_garnishes, d_refri_lata, 7),
-    (8, 'Combo Família (2 Pessoas + Refri 1L)', 'promocao', 'Serve 2 pessoas com acompanhamentos completos + Coca-Cola 1L', 58.00, null, array[m_carne_assada, m_frango], v_all_garnishes, v_all_garnishes, d_coca_1l, 8),
-    (9, 'Prato Especial Mania do Sabor', 'novidade', 'Carne assada + calabresa + acompanhamentos completos', 34.00, null, array[m_carne_assada, m_calabresa], v_all_garnishes, v_all_garnishes, null, 9),
-    (10, 'Pudim de Leite', 'sobremesa', 'Fatia generosa de pudim caseiro', 8.00, null, '{}', '{}', '{}', null, 10),
-    (11, 'Mousse / Sobremesa do Dia', 'sobremesa', 'Sobremesa gelada no pote', 9.00, null, '{}', '{}', '{}', null, 11),
-    (12, 'Refrigerante Lata 350ml', 'bebida', 'Bebida — Lata gelada', 7.00, null, '{}', '{}', '{}', d_refri_lata, 12),
-    (13, 'Coca-Cola 1 Litro', 'bebida', 'Bebida — Coca-Cola 1 Litro', 14.00, null, '{}', '{}', '{}', d_coca_1l, 13),
-    (14, 'Coca-Cola 2 Litros', 'bebida', 'Bebida — Coca-Cola 2 Litros', 18.00, null, '{}', '{}', '{}', d_coca_2l, 14),
-    (15, 'Guaraná 1 Litro', 'bebida', 'Bebida — Guaraná 1 Litro', 12.00, null, '{}', '{}', '{}', d_guarana_1l, 15),
-    (16, 'Suco Natural 500ml', 'bebida', 'Bebida — Suco Natural 500ml', 12.00, null, '{}', '{}', '{}', d_suco_500, 16),
-    (17, 'Suco Jarra 1 Litro', 'bebida', 'Bebida — Suco Jarra 1 Litro', 22.00, null, '{}', '{}', '{}', d_suco_1l, 17),
-    (18, 'Água Mineral 500ml', 'bebida', 'Bebida — Água Mineral sem gás', 4.00, null, '{}', '{}', '{}', d_agua, 18),
-    (19, 'Água com Gás 500ml', 'bebida', 'Bebida — Água Mineral com gás', 5.00, null, '{}', '{}', '{}', d_agua_gas, 19);
+    (1, 'MANIA 1', 'prato', 'Proteína (Carne, Frango ou Mista) com Arroz, Farofa e Salada.', 20.00, null, v_prato_proteins, v_mania_1, v_mania_1, null, 1),
+    (2, 'MANIA 2', 'prato', 'Proteína (Carne, Frango ou Mista) com Arroz, Farofa, Salada e Batatonese.', 25.00, null, v_prato_proteins, v_mania_2, v_mania_2, null, 2),
+    (3, 'MANIA 3', 'prato', 'Proteína (Carne, Frango ou Mista) com Arroz, Farofa, Salada e Vatapá.', 25.00, null, v_prato_proteins, v_mania_3, v_mania_3, null, 3),
+    (4, 'MANIA 4', 'prato', 'Proteína (Carne, Frango ou Mista) com Arroz, Farofa, Salada e Creme do Chef.', 28.00, null, v_prato_proteins, v_mania_4, v_mania_4, null, 4),
+    (5, 'MANIA 5', 'prato', 'Proteína (Carne, Frango ou Mista) com Arroz, Farofa, Salada, Batatonese, Vatapá e Creme do Chef.', 32.00, null, v_prato_proteins, v_mania_5, v_mania_5, null, 5),
+    (6, 'MS Burguer / Carne', 'novidade', 'Pão, Alface, Tomate, Molho da Casa, Queijo, Carne Coxão Mole, Bacon.', 25.00, null, array[m_coxao_mole], '{}', '{}', null, 6),
+    (7, 'MS Burguer / Frango', 'novidade', 'Pão, Alface, Tomate, Molho da Casa, Queijo, Peito de Frango, Bacon.', 22.00, null, array[m_peito_frango], '{}', '{}', null, 7),
+    (8, 'Carne na Pedra (Para 2 pessoas)', 'promocao', 'Escolha entre os pratos MS1, MS2, MS3 ou MS4 • Opcional: Adicional de batata frita (+R$ 10,00).', 70.00, null, array[m_carne_pedra], v_mania_1, v_mania_1, null, 8),
+    (9, 'Carne na Pedra (Para 3 pessoas)', 'promocao', 'Escolha entre os pratos MS1, MS2, MS3 ou MS4 • Opcional: Adicional de batata frita (+R$ 10,00).', 100.00, null, array[m_carne_pedra], v_mania_1, v_mania_1, null, 9),
+    (10, 'Refrigerante Lata 350ml', 'bebida', 'Bebida — Lata gelada', 7.00, null, '{}', '{}', '{}', d_refri_lata, 10),
+    (11, 'Coca-Cola 1 Litro', 'bebida', 'Bebida — Coca-Cola 1 Litro', 14.00, null, '{}', '{}', '{}', d_coca_1l, 11),
+    (12, 'Coca-Cola 2 Litros', 'bebida', 'Bebida — Coca-Cola 2 Litros', 18.00, null, '{}', '{}', '{}', d_coca_2l, 12),
+    (13, 'Guaraná 1 Litro', 'bebida', 'Bebida — Guaraná 1 Litro', 12.00, null, '{}', '{}', '{}', d_guarana_1l, 13),
+    (14, 'Suco Natural 500ml', 'bebida', 'Bebida — Suco Natural 500ml', 12.00, null, '{}', '{}', '{}', d_suco_500, 14),
+    (15, 'Suco Jarra 1 Litro', 'bebida', 'Bebida — Suco Jarra 1 Litro', 22.00, null, '{}', '{}', '{}', d_suco_1l, 15),
+    (16, 'Água Mineral 500ml', 'bebida', 'Bebida — Água Mineral sem gás', 4.00, null, '{}', '{}', '{}', d_agua, 16),
+    (17, 'Água com Gás 500ml', 'bebida', 'Bebida — Água Mineral com gás', 5.00, null, '{}', '{}', '{}', d_agua_gas, 17);
   end if;
 end $$;
 
