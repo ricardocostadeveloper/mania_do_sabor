@@ -1,0 +1,105 @@
+1. Cardápio configurado
+GOURMET
+SALADA DE FRUTAS
+CARDÁPIO DE PEDIDOS
+
+
+
+
+
+
+
+
+
+
+
+
+250 ml
+R$ 16,00
+Cremes e acompanhamentos
+
+
+
+
+
+
+
+
+
+
+
+
+330 ml
+R$ 20,00
+Cremes, acompanhamentos e 1 pudim
+
+
+
+
+
+
+
+
+
+
+
+
+500 ml
+R$ 28,00
+Cremes, acompanhamentos e 1 pudim
+
+
+2. Primeira versão do sistema de pedidos
+Abaixo está a estrutura inicial para cadastrar um pedido e calcular o valor automaticamente.
+Novo pedido
+Gourmet Salada de Frutas
+
+Nome do cliente
+
+Tamanho da salada
+
+250 ml — R$ 16,00
+
+330 ml — R$ 20,00 (1 pudim)
+
+500 ml — R$ 28,00 (1 pudim)
+
+
+Escolha o creme
+
+Maracujá
+
+Cupuaçu
+
+Ninho trufado
+
+
+Acompanhamentos
+
+Selecione os acompanhamentos desejados.
+[ ] Leite Ninho
+[ ] Farinha láctea
+[ ] Flocos de arroz
+[ ] Granola
+[ ] Chocoball
+[ ] Nutella (+ R$ 2,00)
+Quantidade
+
+Observações
+
+
+TOTAL DO PEDIDO
+R$ 16,00
+1 × 250 ml
+
+ Copiar comandaEsta é uma primeira versão de cadastro e cálculo. A impressão física e o salvamento dos pedidos ainda precisam ser configurados em um aplicativo compatível.
+3. Impressora térmica Kapbom KA-1445
+Nossa próxima etapa será configurar a impressão das comandas pelo celular.
+
+Quero deixar o sistema preparado para:
+- Identificação do cliente.
+- Tamanho e sabor da salada.
+- Acompanhamentos escolhidos.
+- Quantidade e valor total.
+- Impressão da comanda na cozinha ou balcão.
+Uma informação importante: você ainda não precisa comprar outro equipamento. Primeiro vamos verificar a compatibilidade da Kapbom com o aplicativo de pedidos.

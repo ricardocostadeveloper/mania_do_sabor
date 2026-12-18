@@ -1,0 +1,1300 @@
+﻿"use client";
+
+import { useMemo, useState } from "react";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  CupSoda,
+  Flame,
+  Minus,
+  Plus,
+  Printer,
+  RotateCcw,
+  Search,
+  ShoppingBag,
+  Trash2,
+  X,
+} from "lucide-react";
+import { ProductImage } from "@/components/ProductImage";
+import { PAYMENT_LABELS, formatBRL, formatDishNumber } from "@/lib/format";
+import { findMatchingStockItem, resolveDrinkForDish } from "@/lib/stock";
+import type {
+  CartItem,
+  DailyStockItem,
+  Dish,
+  DishCategory,
+  Drink,
+  Garnish,
+  Meat,
+  MenuData,
+  Order,
+  PaymentMethod,
+  SelectedGarnish,
+  ServingMode,
+  Unit,
+} from "@/types/pos";
+
+interface NewOrderViewProps {
+  menu: MenuData;
+  unit: Unit | null;
+  dailyStock?: DailyStockItem[];
+  onCreateOrder: (payload: {
+    customer_name: string;
+    payment_method: PaymentMethod;
+    cash_received: number | null;
+    change_amount: number | null;
+    notes: string;
+    items: CartItem[];
+  }) => Promise<Order>;
+  onOrderCreated: (order: Order) => void;
+}
+
+const DONENESS_OPTIONS = ["", "Ao ponto", "Bem passada", "Mal passada"] as const;
+
+const CATEGORY_TABS: { key: "todos" | DishCategory; label: string }[] = [
+  { key: "todos", label: "Todos" },
+  { key: "prato", label: "Pratos (Mania 1-5)" },
+  { key: "novidade", label: "MS Burguer" },
+  { key: "promocao", label: "Carne na Pedra" },
+  { key: "bebida", label: "Bebidas" },
+  { key: "sobremesa", label: "Sobremesas" },
+];
+
+const CATEGORY_BADGES: Record<DishCategory, string> = {
+  prato: "Prato",
+  promocao: "Pedra",
+  novidade: "Burguer",
+  bebida: "Bebida",
+  sobremesa: "Doce",
+};
+
+export function NewOrderView({
+  menu,
+  unit,
+  dailyStock = [],
+  onCreateOrder,
+  onOrderCreated,
+}: NewOrderViewProps) {
+  const activeDishes = useMemo(
+    () =>
+      menu.dishes
+        .filter((d) => d.active)
+        .sort((a, b) => a.dish_number - b.dish_number),
+    [menu.dishes]
+  );
+  const activeMeats = useMemo(
+    () => menu.meats.filter((m) => m.active),
+    [menu.meats]
+  );
+  const activeGarnishes = useMemo(
+    () => menu.garnishes.filter((g) => g.active),
+    [menu.garnishes]
+  );
+  const activeDrinks = useMemo(
+    () => menu.drinks.filter((d) => d.active),
+    [menu.drinks]
+  );
+
+  const [customerName, setCustomerName] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<"todos" | DishCategory>(
+    "todos"
+  );
+  const [dishSearch, setDishSearch] = useState("");
+
+  const [selectedDishId, setSelectedDishId] = useState<string>("");
+  const [selectedMeatId, setSelectedMeatId] = useState<string>("");
+  const [servingMode, setServingMode] = useState<ServingMode>("completo");
+  const [selectedGarnishIds, setSelectedGarnishIds] = useState<string[]>([]);
+  const [extraGarnishIds, setExtraGarnishIds] = useState<string[]>([]);
+  const [doneness, setDoneness] = useState<string>("Ao ponto");
+  const [extraDrinkId, setExtraDrinkId] = useState<string>("");
+  const [quantity, setQuantity] = useState(1);
+  const [itemNotes, setItemNotes] = useState("");
+
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("pix");
+  const [cashReceivedInput, setCashReceivedInput] = useState("");
+  const [generalNotes, setGeneralNotes] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmItems, setConfirmItems] = useState<CartItem[] | null>(null);
+
+  const selectedDish: Dish | undefined = activeDishes.find(
+    (d) => d.id === selectedDishId
+  );
+
+  const getDefaultGarnishIdsForMode = (dish: Dish, mode: ServingMode) => {
+    if (mode === "simples") {
+      return dish.simples_garnish_ids;
+    }
+    return dish.garnish_ids;
+  };
+
+  const handleDeselectDish = () => {
+    setSelectedDishId("");
+    setSelectedGarnishIds([]);
+    setExtraGarnishIds([]);
+    setExtraDrinkId("");
+    setQuantity(1);
+    setItemNotes("");
+  };
+
+  const handleSelectDish = (dish: Dish) => {
+    if (selectedDishId === dish.id) {
+      handleDeselectDish();
+      return;
+    }
+    setSelectedDishId(dish.id);
+    const nextMode: ServingMode =
+      dish.price_completo !== null ? "completo" : "unico";
+    setServingMode(nextMode);
+    setSelectedGarnishIds(getDefaultGarnishIdsForMode(dish, nextMode));
+    setExtraGarnishIds([]);
+    setExtraDrinkId("");
+    setQuantity(1);
+    setItemNotes("");
+  };
+
+  const filteredDishes = useMemo(() => {
+    const q = dishSearch.trim().toLowerCase();
+    return activeDishes.filter((d) => {
+      if (categoryFilter !== "todos" && d.category !== categoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const numStr = String(d.dish_number);
+      const padNum = String(d.dish_number).padStart(2, "0");
+      return (
+        numStr.includes(q) ||
+        padNum.includes(q) ||
+        d.name.toLowerCase().includes(q) ||
+        d.description.toLowerCase().includes(q)
+      );
+    });
+  }, [activeDishes, categoryFilter, dishSearch]);
+
+  const dishMeats: Meat[] = useMemo(() => {
+    if (!selectedDish) return [];
+    return activeMeats.filter((m) => selectedDish.meat_ids.includes(m.id));
+  }, [activeMeats, selectedDish]);
+
+  const chosenMeats: Meat[] = useMemo(() => {
+    if (dishMeats.length <= 1) return dishMeats;
+    const picked = dishMeats.find((m) => m.id === selectedMeatId);
+    return picked ? [picked] : [dishMeats[0]];
+  }, [dishMeats, selectedMeatId]);
+
+  const includedDrink: Drink | null = useMemo(() => {
+    if (!selectedDish?.included_drink_id) return null;
+    return (
+      activeDrinks.find((d) => d.id === selectedDish.included_drink_id) ?? null
+    );
+  }, [activeDrinks, selectedDish]);
+
+  const extraDrink: Drink | null = useMemo(() => {
+    if (!extraDrinkId) return null;
+    return activeDrinks.find((d) => d.id === extraDrinkId) ?? null;
+  }, [activeDrinks, extraDrinkId]);
+
+  const activeDefaultGarnishIds = useMemo(() => {
+    if (!selectedDish) return [];
+    return getDefaultGarnishIdsForMode(selectedDish, servingMode);
+  }, [selectedDish, servingMode]);
+
+  const dishDefaultGarnishes: Garnish[] = useMemo(() => {
+    return activeGarnishes.filter((g) =>
+      activeDefaultGarnishIds.includes(g.id)
+    );
+  }, [activeGarnishes, activeDefaultGarnishIds]);
+
+  const selectedGarnishes: SelectedGarnish[] = useMemo(() => {
+    return dishDefaultGarnishes
+      .filter((g) => selectedGarnishIds.includes(g.id))
+      .map((g) => ({
+        id: g.id,
+        name: g.name,
+        extra_price: 0,
+      }));
+  }, [dishDefaultGarnishes, selectedGarnishIds]);
+
+  const removedGarnishes: string[] = useMemo(() => {
+    return dishDefaultGarnishes
+      .filter((g) => !selectedGarnishIds.includes(g.id))
+      .map((g) => g.name);
+  }, [dishDefaultGarnishes, selectedGarnishIds]);
+
+  const selectedExtraGarnishes: SelectedGarnish[] = useMemo(() => {
+    return activeGarnishes
+      .filter((g) => extraGarnishIds.includes(g.id))
+      .map((g) => ({
+        id: g.id,
+        name: g.name,
+        extra_price: g.extra_price,
+      }));
+  }, [activeGarnishes, extraGarnishIds]);
+
+  const baseDishPrice = useMemo(() => {
+    if (!selectedDish) return 0;
+    if (
+      servingMode === "completo" &&
+      selectedDish.price_completo !== null
+    ) {
+      return selectedDish.price_completo;
+    }
+    return selectedDish.price;
+  }, [selectedDish, servingMode]);
+
+  const currentUnitPrice = useMemo(() => {
+    const extrasPrice = selectedExtraGarnishes.reduce(
+      (s, g) => s + g.extra_price,
+      0
+    );
+    const drinkExtra = extraDrink?.price ?? 0;
+    return baseDishPrice + extrasPrice + drinkExtra;
+  }, [baseDishPrice, selectedExtraGarnishes, extraDrink]);
+
+  const currentSubtotal = currentUnitPrice * quantity;
+
+  const isFoodDish =
+    selectedDish &&
+    selectedDish.category !== "bebida" &&
+    selectedDish.category !== "sobremesa";
+
+  const buildCurrentCartItem = (): CartItem | null => {
+    if (!selectedDish) return null;
+    return {
+      tempId: crypto.randomUUID(),
+      dish: selectedDish,
+      serving_mode:
+        selectedDish.price_completo !== null ? servingMode : "unico",
+      meats: chosenMeats,
+      included_garnishes: selectedGarnishes,
+      removed_garnishes: removedGarnishes,
+      extra_garnishes: selectedExtraGarnishes,
+      included_drink: includedDrink,
+      extra_drink: extraDrink,
+      doneness: dishMeats.length > 0 ? doneness : "",
+      quantity,
+      unit_price: currentUnitPrice,
+      subtotal: currentSubtotal,
+      item_notes: itemNotes,
+    };
+  };
+
+  const resetCurrentItem = () => {
+    setSelectedDishId("");
+    setSelectedMeatId("");
+    setSelectedGarnishIds([]);
+    setExtraGarnishIds([]);
+    setDoneness("Ao ponto");
+    setExtraDrinkId("");
+    setQuantity(1);
+    setItemNotes("");
+  };
+
+  const toggleGarnish = (id: string) => {
+    setSelectedGarnishIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleExtraGarnish = (id: string) => {
+    setExtraGarnishIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleAddToCart = () => {
+    const item = buildCurrentCartItem();
+    if (!item) return;
+    setCart((prev) => [...prev, item]);
+    resetCurrentItem();
+  };
+
+  const handleRemoveFromCart = (tempId: string) => {
+    setCart((prev) => prev.filter((item) => item.tempId !== tempId));
+  };
+
+  const cartTotal = cart.reduce((sum, i) => sum + i.subtotal, 0);
+  const orderTotal = cart.length > 0 ? cartTotal : currentSubtotal;
+
+  const cashReceived = Number(cashReceivedInput.replace(",", ".")) || 0;
+  const changeAmount =
+    paymentMethod === "dinheiro" && cashReceived > orderTotal
+      ? cashReceived - orderTotal
+      : 0;
+
+  const handleRequestConfirmation = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    const trimmedCustomer = customerName.trim();
+    if (!trimmedCustomer) {
+      setErrorMsg("Digite o nome do cliente ou número da mesa.");
+      return;
+    }
+
+    let itemsToConfirm = cart;
+    if (itemsToConfirm.length === 0) {
+      const current = buildCurrentCartItem();
+      if (!current) {
+        setErrorMsg("Selecione pelo menos 1 item do cardápio.");
+        return;
+      }
+      itemsToConfirm = [current];
+    }
+
+    setConfirmItems(itemsToConfirm);
+  };
+
+  const handleConfirmCloseOrder = async () => {
+    if (!confirmItems || submitting) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const created = await onCreateOrder({
+        customer_name: customerName.trim(),
+        payment_method: paymentMethod,
+        cash_received:
+          paymentMethod === "dinheiro" && cashReceived > 0
+            ? cashReceived
+            : null,
+        change_amount:
+          paymentMethod === "dinheiro" && cashReceived > 0
+            ? changeAmount
+            : null,
+        notes: generalNotes,
+        items: confirmItems,
+      });
+
+      setConfirmItems(null);
+      setCustomerName("");
+      setCart([]);
+      resetCurrentItem();
+      setCashReceivedInput("");
+      setGeneralNotes("");
+      onOrderCreated(created);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Não foi possível salvar o pedido."
+      );
+      setConfirmItems(null);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const formatModeLabel = (mode: ServingMode) =>
+    mode === "simples"
+      ? " (Simples)"
+      : mode === "completo"
+        ? " (Completo)"
+        : "";
+
+  return (
+    <>
+      <form
+        onSubmit={handleRequestConfirmation}
+        className="grid gap-5 pb-20 lg:grid-cols-12 lg:gap-6 lg:pb-0"
+      >
+        {/* Coluna Esquerda: Cardápio e Montagem */}
+        <div className="space-y-5 lg:col-span-7">
+          {unit && (
+            <div className="flex items-center justify-between rounded-xl border border-[#ff7a00]/30 bg-amber-50/80 px-3.5 py-2 text-xs font-bold text-stone-800">
+              <span>Lançando comanda na unidade:</span>
+              <span className="text-[#ea580c]">{unit.name}</span>
+            </div>
+          )}
+
+          {/* Cliente / Mesa */}
+          <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+            <label className="block text-sm font-bold text-stone-800">
+              Cliente ou Mesa *
+            </label>
+            <input
+              type="text"
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              placeholder="Ex: Mesa 04, João, Balcão..."
+              className="mt-2 w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-3 text-base text-stone-900 outline-none transition focus:border-[#ff7a00] focus:bg-white focus:ring-2 focus:ring-orange-100 sm:py-2.5 sm:text-sm"
+            />
+          </section>
+
+          {/* 1. Escolha do Item do Cardápio */}
+          <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-[#0f146d]">
+                {selectedDish
+                  ? "1. Item Selecionado"
+                  : "1. Cardápio Mania do Sabor"}
+              </h2>
+              {selectedDish ? (
+                <button
+                  type="button"
+                  onClick={handleDeselectDish}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#ff7a00]/60 bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800 hover:bg-orange-100"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Trocar item (ver todos)
+                </button>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {CATEGORY_TABS.map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setCategoryFilter(tab.key)}
+                      className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                        categoryFilter === tab.key
+                          ? "bg-[#0f146d] text-white"
+                          : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {!selectedDish && (
+              <div className="relative mt-3">
+                <Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-stone-400" />
+                <input
+                  type="text"
+                  value={dishSearch}
+                  onChange={(e) => setDishSearch(e.target.value)}
+                  placeholder="Buscar pelo número (ex: 01, 12) ou nome (ex: parmegiana, coca)..."
+                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2 pr-3 pl-9 text-sm text-stone-900 outline-none focus:border-[#ff7a00] focus:bg-white"
+                />
+              </div>
+            )}
+
+            <div
+              className={`mt-3 grid gap-2.5 ${
+                selectedDish ? "grid-cols-1" : "sm:grid-cols-2"
+              }`}
+            >
+              {(selectedDish ? [selectedDish] : filteredDishes).map((dish) => {
+                const isSelected = selectedDish?.id === dish.id;
+                const comboDrink = dish.included_drink_id
+                  ? activeDrinks.find((d) => d.id === dish.included_drink_id)
+                  : null;
+                const hasSimplesCompleto = dish.price_completo !== null;
+                const matchedDrink =
+                  dish.category === "bebida"
+                    ? resolveDrinkForDish(dish, activeDrinks)
+                    : null;
+                const stockEntry =
+                  dailyStock.length > 0
+                    ? findMatchingStockItem(dailyStock, {
+                        drink_id: matchedDrink?.id ?? comboDrink?.id ?? null,
+                        dish_id: dish.id,
+                        item_name: matchedDrink?.name ?? dish.name,
+                      })
+                    : undefined;
+                const isOutOfStock = stockEntry
+                  ? stockEntry.remaining_qty <= 0
+                  : false;
+
+                return (
+                  <div
+                    key={dish.id}
+                    onClick={() => {
+                      if (!isOutOfStock) handleSelectDish(dish);
+                    }}
+                    role="button"
+                    tabIndex={isOutOfStock ? -1 : 0}
+                    onKeyDown={(e) => {
+                      if (
+                        !isOutOfStock &&
+                        (e.key === "Enter" || e.key === " ")
+                      ) {
+                        e.preventDefault();
+                        handleSelectDish(dish);
+                      }
+                    }}
+                    className={`flex flex-col justify-between gap-2.5 rounded-xl border p-3 text-left transition ${
+                      isOutOfStock
+                        ? "cursor-not-allowed border-red-200 bg-red-50/50 opacity-65"
+                        : isSelected
+                          ? "cursor-pointer border-[#ff7a00] bg-orange-50/70 ring-2 ring-orange-200"
+                          : "cursor-pointer border-stone-200 bg-white hover:border-[#ff7a00]"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      {dish.image_url ? (
+                        <ProductImage
+                          src={dish.image_url}
+                          alt={dish.name}
+                          label={formatDishNumber(dish.dish_number)}
+                          className="h-14 w-14 shrink-0"
+                        />
+                      ) : (
+                        <div
+                          className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl border font-black ${
+                            dish.category === "promocao" ||
+                            dish.category === "novidade"
+                              ? "border-[#0f146d] bg-[#0f146d] text-white"
+                              : "border-orange-200 bg-orange-100 text-orange-800"
+                          }`}
+                        >
+                          <span className="text-sm leading-none">
+                            {formatDishNumber(dish.dish_number)}
+                          </span>
+                          <span className="mt-0.5 text-[8px] font-bold uppercase">
+                            {CATEGORY_BADGES[dish.category]}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-sm font-extrabold text-stone-900">
+                            {dish.name}
+                          </span>
+                          {isSelected && (
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#ff7a00] text-white">
+                              <Check className="h-3 w-3" />
+                            </span>
+                          )}
+                        </div>
+
+                        {!hasSimplesCompleto && (
+                          <div className="mt-0.5 text-sm font-black text-[#ff7a00]">
+                            {formatBRL(dish.price)}
+                          </div>
+                        )}
+
+                        {comboDrink && (
+                          <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                            <CupSoda className="h-3 w-3" />+ {comboDrink.name}
+                          </div>
+                        )}
+
+                        {stockEntry && (
+                          <div
+                            className={`mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
+                              stockEntry.remaining_qty <= 0
+                                ? "bg-red-100 text-red-700"
+                                : stockEntry.remaining_qty <=
+                                    stockEntry.min_alert_qty
+                                  ? "bg-orange-100 text-orange-800"
+                                  : "bg-emerald-100 text-emerald-800"
+                            }`}
+                          >
+                            {stockEntry.remaining_qty <= 0
+                              ? "ESGOTADO HOJE"
+                              : `Estoque: ${stockEntry.remaining_qty} un.`}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {hasSimplesCompleto && dish.price_completo !== null && (
+                      <div className="grid grid-cols-2 gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedDishId(dish.id);
+                            setServingMode("simples");
+                            setSelectedGarnishIds(
+                              getDefaultGarnishIdsForMode(dish, "simples")
+                            );
+                            setExtraGarnishIds([]);
+                            setExtraDrinkId("");
+                            setItemNotes("");
+                          }}
+                          className={`rounded-lg border px-2 py-1.5 text-center text-xs font-bold transition ${
+                            isSelected && servingMode === "simples"
+                              ? "border-[#ff7a00] bg-[#ff7a00] text-white shadow-xs"
+                              : "border-stone-200 bg-stone-50 text-stone-800 hover:border-[#ff7a00]/60 hover:bg-orange-50"
+                          }`}
+                        >
+                          Simples {formatBRL(dish.price)}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedDishId(dish.id);
+                            setServingMode("completo");
+                            setSelectedGarnishIds(
+                              getDefaultGarnishIdsForMode(dish, "completo")
+                            );
+                            setExtraGarnishIds([]);
+                            setExtraDrinkId("");
+                            setItemNotes("");
+                          }}
+                          className={`rounded-lg border px-2 py-1.5 text-center text-xs font-bold transition ${
+                            isSelected && servingMode === "completo"
+                              ? "border-[#0f146d] bg-[#0f146d] text-white shadow-xs"
+                              : "border-stone-200 bg-stone-50 text-stone-800 hover:border-[#ff7a00]/60 hover:bg-orange-50"
+                          }`}
+                        >
+                          Completo {formatBRL(dish.price_completo)}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Proteína & Ponto (quando o prato tem proteína/carne) */}
+          {selectedDish && dishMeats.length > 0 && (
+            <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+              {dishMeats.length > 1 && (
+                <div className="mb-4 border-b border-stone-100 pb-3">
+                  <h2 className="text-sm font-bold text-[#0f146d]">
+                    Escolha a Proteína do seu Prato
+                  </h2>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {dishMeats.map((meat) => {
+                      const active = chosenMeats[0]?.id === meat.id;
+                      return (
+                        <button
+                          key={meat.id}
+                          type="button"
+                          onClick={() => setSelectedMeatId(meat.id)}
+                          className={`rounded-xl border px-4 py-2 text-xs font-extrabold transition ${
+                            active
+                              ? "border-[#ff7a00] bg-[#ff7a00] text-white shadow-xs"
+                              : "border-stone-200 bg-stone-50 text-stone-800 hover:border-[#ff7a00]"
+                          }`}
+                        >
+                          {meat.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-stone-900">
+                  Ponto / Preparo
+                </h2>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#ea580c]">
+                  <Flame className="h-3.5 w-3.5 text-red-600" />
+                  {chosenMeats.map((m) => m.name).join(" + ")}
+                </span>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                {DONENESS_OPTIONS.map((opt) => {
+                  const label = opt || "Sem preferência";
+                  const active = doneness === opt;
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => setDoneness(opt)}
+                      className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                        active
+                          ? "border-[#0f146d] bg-[#0f146d] text-white"
+                          : "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Acompanhamentos inclusos (já vêm marcados — desmarcar o que o cliente não quer) */}
+          {selectedDish && dishDefaultGarnishes.length > 0 && (
+            <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-stone-900">
+                    Acompanhamentos Inclusos
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    Já vêm marcados.{" "}
+                    <strong className="text-red-700">Desmarque</strong> se o
+                    cliente não quiser algum (ex: sem farofa).
+                  </p>
+                </div>
+
+                {removedGarnishes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedGarnishIds(activeDefaultGarnishIds)
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Marcar todos
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {dishDefaultGarnishes.map((garnish) => {
+                  const checked = selectedGarnishIds.includes(garnish.id);
+                  return (
+                    <button
+                      key={garnish.id}
+                      type="button"
+                      onClick={() => toggleGarnish(garnish.id)}
+                      className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm transition ${
+                        checked
+                          ? "border-emerald-400 bg-emerald-50/70 text-stone-900"
+                          : "border-red-200 bg-red-50/60 text-red-800"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 font-semibold">
+                        <span
+                          className={`flex h-4 w-4 items-center justify-center rounded border ${
+                            checked
+                              ? "border-emerald-600 bg-emerald-600 text-white"
+                              : "border-red-300 bg-white"
+                          }`}
+                        >
+                          {checked && <Check className="h-3 w-3" />}
+                        </span>
+                        <span className={checked ? "" : "line-through"}>
+                          {garnish.name}
+                        </span>
+                      </span>
+                      {!checked && (
+                        <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-black text-red-700 uppercase">
+                          SEM
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {removedGarnishes.length > 0 && (
+                <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-800">
+                  Retirar do prato: {removedGarnishes.join(", ")}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Adicionais pagos (porções extras de Arroz, Vatapá, Farofa, Maionese, Vinagrete) */}
+          {isFoodDish && activeGarnishes.length > 0 && (
+            <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-stone-900">
+                  + Adicionais (Porções Extras)
+                </h2>
+                <span className="text-xs text-stone-500">Opcional</span>
+              </div>
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {activeGarnishes.map((garnish) => {
+                  const checked = extraGarnishIds.includes(garnish.id);
+                  return (
+                    <button
+                      key={garnish.id}
+                      type="button"
+                      onClick={() => toggleExtraGarnish(garnish.id)}
+                      className={`flex items-center justify-between rounded-xl border px-3.5 py-2 text-sm transition ${
+                        checked
+                          ? "border-[#ff7a00] bg-orange-50 text-stone-900"
+                          : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 font-semibold">
+                        <span
+                          className={`flex h-4 w-4 items-center justify-center rounded border ${
+                            checked
+                              ? "border-[#ff7a00] bg-[#ff7a00] text-white"
+                              : "border-stone-300 bg-white"
+                          }`}
+                        >
+                          {checked && <Check className="h-3 w-3" />}
+                        </span>
+                        + {garnish.name}
+                      </span>
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
+                        + {formatBRL(garnish.extra_price)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Quantidade, Bebida Extra e Observação (só aparece após selecionar um item) */}
+          {selectedDish && (
+            <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+            <div className="grid gap-4 sm:grid-cols-12">
+              <div className="sm:col-span-4">
+                <label className="block text-sm font-bold text-stone-800">
+                  Quantidade
+                </label>
+                <div className="mt-2 flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-stone-700 shadow-xs hover:bg-stone-100"
+                    aria-label="Diminuir quantidade"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <span className="text-base font-bold text-stone-900">
+                    {quantity}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => q + 1)}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-stone-700 shadow-xs hover:bg-stone-100"
+                    aria-label="Aumentar quantidade"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {isFoodDish && (
+                <div className="sm:col-span-8">
+                  <label className="block text-sm font-bold text-stone-800">
+                    Bebida extra junto (opcional)
+                  </label>
+                  <select
+                    value={extraDrinkId}
+                    onChange={(e) => setExtraDrinkId(e.target.value)}
+                    className="mt-2 w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm text-stone-900 outline-none focus:border-[#ff7a00] focus:bg-white"
+                  >
+                    <option value="">Nenhuma bebida extra</option>
+                    {activeDrinks.map((drink) => {
+                      const dStock =
+                        dailyStock.length > 0
+                          ? findMatchingStockItem(dailyStock, {
+                              drink_id: drink.id,
+                              dish_id: null,
+                              item_name: drink.name,
+                            })
+                          : undefined;
+                      const out = dStock ? dStock.remaining_qty <= 0 : false;
+                      return (
+                        <option key={drink.id} value={drink.id} disabled={out}>
+                          {drink.name} (+ {formatBRL(drink.price)})
+                          {dStock
+                            ? out
+                              ? " — ESGOTADO"
+                              : ` — ${dStock.remaining_qty} un.`
+                            : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-3">
+              <label className="block text-sm font-bold text-stone-800">
+                Observação deste item
+              </label>
+              <input
+                type="text"
+                value={itemNotes}
+                onChange={(e) => setItemNotes(e.target.value)}
+                placeholder="Ex: bem passada, para viagem, gelo e limão..."
+                className="mt-1.5 w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-base text-stone-900 outline-none focus:border-[#ff7a00] focus:bg-white sm:text-sm"
+              />
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-3">
+              <div className="text-sm text-stone-600">
+                Valor deste item:{" "}
+                <span className="font-bold text-stone-900">
+                  {formatBRL(currentSubtotal)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                className="inline-flex items-center gap-2 rounded-xl border border-[#ff7a00]/60 bg-orange-50 px-3.5 py-2 text-sm font-bold text-orange-800 hover:bg-orange-100"
+              >
+                <ShoppingBag className="h-4 w-4" />
+                Adicionar na comanda
+              </button>
+            </div>
+          </section>
+          )}
+        </div>
+
+        {/* Coluna Direita: Resumo da Comanda */}
+        <div className="space-y-5 lg:col-span-5">
+          <div className="sticky top-4 space-y-5 rounded-2xl border border-[#ff7a00]/30 bg-white p-5 shadow-sm">
+            <h2 className="text-base font-extrabold text-stone-900">
+              Resumo da Comanda
+            </h2>
+
+            {cart.length > 0 ? (
+              <div className="space-y-2.5">
+                {cart.map((item) => (
+                  <div
+                    key={item.tempId}
+                    className="flex items-start justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-bold text-stone-900">
+                        {item.quantity}x {item.dish.name}
+                        {formatModeLabel(item.serving_mode)} —{" "}
+                        {formatBRL(item.subtotal)}
+                      </div>
+                      {item.meats.length > 0 && (
+                        <div className="text-xs text-stone-600">
+                          Carne: {item.meats.map((m) => m.name).join(", ")}
+                          {item.doneness ? ` (${item.doneness})` : ""}
+                        </div>
+                      )}
+                      {item.included_drink && (
+                        <div className="text-xs font-semibold text-amber-800">
+                          Combo: {item.included_drink.name}
+                        </div>
+                      )}
+                      {item.extra_drink && (
+                        <div className="text-xs font-semibold text-[#ea580c]">
+                          Extra: {item.extra_drink.name}
+                        </div>
+                      )}
+                      {item.removed_garnishes.length > 0 && (
+                        <div className="text-xs font-bold text-red-700">
+                          SEM: {item.removed_garnishes.join(", ")}
+                        </div>
+                      )}
+                      {item.extra_garnishes.length > 0 && (
+                        <div className="text-xs font-semibold text-amber-800">
+                          Adicionais:{" "}
+                          {item.extra_garnishes
+                            .map((g) => `+${g.name}`)
+                            .join(", ")}
+                        </div>
+                      )}
+                      {item.item_notes && (
+                        <div className="text-xs italic text-stone-500">
+                          Obs: {item.item_notes}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveFromCart(item.tempId)}
+                      className="rounded-lg p-1.5 text-stone-400 hover:bg-red-50 hover:text-red-600"
+                      aria-label="Remover item"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : selectedDish ? (
+              <div className="space-y-1 rounded-xl border border-dashed border-amber-300 bg-amber-50/50 p-3.5 text-sm">
+                <div className="font-bold text-stone-900">
+                  {quantity}x {selectedDish?.name ?? "-"}
+                  {selectedDish?.price_completo !== null
+                    ? formatModeLabel(servingMode)
+                    : ""}
+                </div>
+                {dishMeats.length > 0 && (
+                  <div className="text-xs text-stone-600">
+                    Carne: {dishMeats.map((m) => m.name).join(", ")}
+                    {doneness ? ` (${doneness})` : ""}
+                  </div>
+                )}
+                {includedDrink && (
+                  <div className="text-xs font-semibold text-amber-800">
+                    Combo: {includedDrink.name}
+                  </div>
+                )}
+                {extraDrink && (
+                  <div className="text-xs font-semibold text-[#ea580c]">
+                    Extra: {extraDrink.name}
+                  </div>
+                )}
+                {removedGarnishes.length > 0 ? (
+                  <div className="text-xs font-bold text-red-700">
+                    SEM: {removedGarnishes.join(", ")}
+                  </div>
+                ) : (
+                  dishDefaultGarnishes.length > 0 && (
+                    <div className="text-xs text-emerald-700">
+                      Acompanhamentos:{" "}
+                      {dishDefaultGarnishes.map((g) => g.name).join(", ")}
+                    </div>
+                  )
+                )}
+                {selectedExtraGarnishes.length > 0 && (
+                  <div className="text-xs font-semibold text-amber-800">
+                    Adicionais:{" "}
+                    {selectedExtraGarnishes.map((g) => `+${g.name}`).join(", ")}
+                  </div>
+                )}
+                {itemNotes && (
+                  <div className="text-xs italic text-stone-500">
+                    Obs: {itemNotes}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-stone-200 bg-stone-50 p-3.5 text-center text-xs text-stone-500">
+                Toque em um item do cardápio ao lado para montar a comanda.
+              </div>
+            )}
+
+            {/* Forma de pagamento */}
+            <div>
+              <label className="block text-sm font-bold text-stone-800">
+                Forma de pagamento
+              </label>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {(Object.keys(PAYMENT_LABELS) as PaymentMethod[]).map(
+                  (method) => {
+                    const active = paymentMethod === method;
+                    return (
+                      <button
+                        key={method}
+                        type="button"
+                        onClick={() => setPaymentMethod(method)}
+                        className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                          active
+                            ? "border-[#ff7a00] bg-[#ff7a00] text-white"
+                            : "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                        }`}
+                      >
+                        {PAYMENT_LABELS[method]}
+                      </button>
+                    );
+                  }
+                )}
+              </div>
+            </div>
+
+            {paymentMethod === "dinheiro" && (
+              <div className="rounded-xl border border-[#ff7a00]/30 bg-amber-50/70 p-3">
+                <label className="block text-xs font-bold text-amber-900">
+                  Valor recebido em dinheiro (opcional, para calcular troco)
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={cashReceivedInput}
+                  onChange={(e) => setCashReceivedInput(e.target.value)}
+                  placeholder="Ex: 50,00"
+                  className="mt-1.5 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-base text-stone-900 outline-none focus:border-amber-500 sm:text-sm"
+                />
+                {cashReceived > 0 && (
+                  <div className="mt-2 flex justify-between text-xs font-bold text-amber-900">
+                    <span>Troco:</span>
+                    <span>{formatBRL(changeAmount)}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-stone-700">
+                Observação geral da comanda (opcional)
+              </label>
+              <input
+                type="text"
+                value={generalNotes}
+                onChange={(e) => setGeneralNotes(e.target.value)}
+                placeholder="Ex: para viagem, entregar na mesa..."
+                className="mt-1.5 w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-base text-stone-900 outline-none focus:border-[#ff7a00] focus:bg-white sm:text-sm"
+              />
+            </div>
+
+            {/* Total */}
+            <div className="rounded-xl bg-stone-900 p-4 text-white">
+              <div className="text-xs font-bold tracking-wide text-amber-400 uppercase">
+                Total da Comanda
+              </div>
+              <div className="mt-1 text-3xl font-black text-white">
+                {formatBRL(orderTotal)}
+              </div>
+            </div>
+
+            {errorMsg && (
+              <div className="flex items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                {errorMsg}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="hidden w-full items-center justify-center gap-2 rounded-xl bg-[#ff7a00] px-4 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-[#ea580c] disabled:opacity-60 lg:flex"
+            >
+              <Printer className="h-5 w-5" />
+              Revisar e Gerar Comanda
+            </button>
+          </div>
+        </div>
+
+        {/* Barra fixa no celular */}
+        <div className="fixed right-0 bottom-[61px] left-0 z-30 border-t border-[#ff7a00]/30 bg-white/95 px-3 py-2.5 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur-md lg:hidden">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+            <div>
+              <div className="text-[10px] font-bold text-stone-500 uppercase">
+                Total ({cart.length > 0 ? `${cart.length} itens` : `${quantity}x`})
+              </div>
+              <div className="text-xl font-black text-[#ff7a00]">
+                {formatBRL(orderTotal)}
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#ff7a00] px-4 py-3 text-sm font-bold text-white shadow-sm active:scale-[0.99] disabled:opacity-60"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              Revisar e Gerar Comanda
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {/* Modal de Confirmação */}
+      {confirmItems && (
+        <div className="no-print fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+          <div className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
+            <div className="flex items-center justify-between border-b border-[#ff7a00]/30 bg-[#0f146d] px-4 py-3.5 text-white">
+              <div>
+                <h3 className="text-base font-black text-amber-400">
+                  Confirmar Comanda?
+                </h3>
+                <p className="text-xs text-stone-300">
+                  Confira os itens e acompanhamentos antes de imprimir
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmItems(null)}
+                className="rounded-lg p-1.5 text-stone-300 hover:bg-[#1a2296]"
+                aria-label="Voltar"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 overflow-y-auto p-4 text-sm">
+              <div className="rounded-xl bg-stone-50 p-3">
+                <div className="text-xs text-stone-500">Cliente / Mesa</div>
+                <div className="text-base font-extrabold text-stone-900">
+                  {customerName.trim()}
+                </div>
+                {unit && (
+                  <div className="mt-0.5 text-xs font-semibold text-[#ea580c]">
+                    Unidade: {unit.name}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {confirmItems.map((item) => (
+                  <div
+                    key={item.tempId}
+                    className="rounded-xl border border-stone-200 p-3"
+                  >
+                    <div className="flex justify-between font-bold text-stone-900">
+                      <span>
+                        {item.quantity}x {item.dish.name}
+                        {formatModeLabel(item.serving_mode)}
+                      </span>
+                      <span>{formatBRL(item.subtotal)}</span>
+                    </div>
+                    {item.meats.length > 0 && (
+                      <div className="text-xs text-stone-600">
+                        Carne: {item.meats.map((m) => m.name).join(", ")}
+                        {item.doneness ? ` (${item.doneness})` : ""}
+                      </div>
+                    )}
+                    {item.included_drink && (
+                      <div className="text-xs font-semibold text-amber-800">
+                        Combo: {item.included_drink.name}
+                      </div>
+                    )}
+                    {item.extra_drink && (
+                      <div className="text-xs font-semibold text-[#ea580c]">
+                        Extra: {item.extra_drink.name}
+                      </div>
+                    )}
+                    {item.removed_garnishes.length > 0 && (
+                      <div className="text-xs font-bold text-red-700">
+                        SEM: {item.removed_garnishes.join(", ")}
+                      </div>
+                    )}
+                    {item.extra_garnishes.length > 0 && (
+                      <div className="text-xs font-semibold text-amber-800">
+                        Adicionais:{" "}
+                        {item.extra_garnishes
+                          .map((g) => `+${g.name} (${formatBRL(g.extra_price)})`)
+                          .join(", ")}
+                      </div>
+                    )}
+                    {item.item_notes && (
+                      <div className="text-xs italic text-stone-500">
+                        Obs: {item.item_notes}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-xl border border-[#ff7a00]/30 bg-amber-50/70 p-3">
+                <div className="flex justify-between text-xs font-semibold text-stone-700">
+                  <span>Pagamento:</span>
+                  <span>{PAYMENT_LABELS[paymentMethod]}</span>
+                </div>
+                {paymentMethod === "dinheiro" && cashReceived > 0 && (
+                  <div className="mt-1 flex justify-between text-xs text-stone-600">
+                    <span>Recebido / Troco:</span>
+                    <span>
+                      {formatBRL(cashReceived)} / {formatBRL(changeAmount)}
+                    </span>
+                  </div>
+                )}
+                <div className="mt-2 flex items-center justify-between border-t border-[#ff7a00]/30 pt-2">
+                  <span className="text-sm font-extrabold text-stone-900">
+                    TOTAL DA COMANDA
+                  </span>
+                  <span className="text-2xl font-black text-[#ff7a00]">
+                    {formatBRL(orderTotal)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 border-t border-stone-100 bg-white p-3.5">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setConfirmItems(null)}
+                className="rounded-xl border border-stone-300 bg-white px-3 py-3 text-sm font-bold text-stone-700 hover:bg-stone-50"
+              >
+                Voltar e Editar
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleConfirmCloseOrder}
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {submitting ? "Gerando..." : "Confirmar e Imprimir"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
