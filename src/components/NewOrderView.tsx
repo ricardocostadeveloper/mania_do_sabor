@@ -115,6 +115,7 @@ export function NewOrderView({
   const [cart, setCart] = useState<CartItem[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("pix");
   const [cashReceivedInput, setCashReceivedInput] = useState("");
+  const [isTakeout, setIsTakeout] = useState(false);
   const [generalNotes, setGeneralNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -353,6 +354,13 @@ export function NewOrderView({
     setSubmitting(true);
     setErrorMsg(null);
     try {
+      const trimmedNotes = generalNotes.trim();
+      const finalNotes = isTakeout
+        ? trimmedNotes
+          ? `PARA VIAGEM • ${trimmedNotes}`
+          : "PARA VIAGEM"
+        : trimmedNotes;
+
       const created = await onCreateOrder({
         customer_name: customerName.trim(),
         payment_method: paymentMethod,
@@ -364,12 +372,13 @@ export function NewOrderView({
           paymentMethod === "dinheiro" && cashReceived > 0
             ? changeAmount
             : null,
-        notes: generalNotes,
+        notes: finalNotes,
         items: confirmItems,
       });
 
       setConfirmItems(null);
       setCustomerName("");
+      setIsTakeout(false);
       setCart([]);
       resetCurrentItem();
       setCashReceivedInput("");
@@ -407,7 +416,7 @@ export function NewOrderView({
             </div>
           )}
 
-          {/* Cliente / Mesa */}
+          {/* Cliente / Mesa + Para Viagem */}
           <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
             <label className="block text-sm font-bold text-stone-800">
               Cliente ou Mesa *
@@ -419,6 +428,28 @@ export function NewOrderView({
               placeholder="Ex: Mesa 04, João, Balcão..."
               className="mt-2 w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-3 text-base text-stone-900 outline-none transition focus:border-[#ff7a00] focus:bg-white focus:ring-2 focus:ring-orange-100 sm:py-2.5 sm:text-sm"
             />
+            <label
+              className={`mt-3 flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 transition ${
+                isTakeout
+                  ? "border-[#ff7a00] bg-orange-50 text-[#0f146d]"
+                  : "border-stone-200 bg-stone-50 text-stone-700 hover:border-[#ff7a00]/60"
+              }`}
+            >
+              <span className="flex items-center gap-2.5 text-sm font-bold">
+                <input
+                  type="checkbox"
+                  checked={isTakeout}
+                  onChange={(e) => setIsTakeout(e.target.checked)}
+                  className="h-4 w-4 rounded border-stone-300 accent-[#ff7a00]"
+                />
+                Para viagem
+              </span>
+              {isTakeout && (
+                <span className="rounded-full bg-[#ff7a00] px-2.5 py-0.5 text-[11px] font-extrabold uppercase text-white">
+                  PARA VIAGEM
+                </span>
+              )}
+            </label>
           </section>
 
           {/* 1. Escolha do Item do Cardápio */}
@@ -782,51 +813,6 @@ export function NewOrderView({
             </section>
           )}
 
-          {/* Adicionais pagos (porções extras de Arroz, Vatapá, Farofa, Maionese, Vinagrete) */}
-          {isFoodDish && activeGarnishes.length > 0 && (
-            <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-stone-900">
-                  + Adicionais (Porções Extras)
-                </h2>
-                <span className="text-xs text-stone-500">Opcional</span>
-              </div>
-              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {activeGarnishes.map((garnish) => {
-                  const checked = extraGarnishIds.includes(garnish.id);
-                  return (
-                    <button
-                      key={garnish.id}
-                      type="button"
-                      onClick={() => toggleExtraGarnish(garnish.id)}
-                      className={`flex items-center justify-between rounded-xl border px-3.5 py-2 text-sm transition ${
-                        checked
-                          ? "border-[#ff7a00] bg-orange-50 text-stone-900"
-                          : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
-                      }`}
-                    >
-                      <span className="flex items-center gap-2 font-semibold">
-                        <span
-                          className={`flex h-4 w-4 items-center justify-center rounded border ${
-                            checked
-                              ? "border-[#ff7a00] bg-[#ff7a00] text-white"
-                              : "border-stone-300 bg-white"
-                          }`}
-                        >
-                          {checked && <Check className="h-3 w-3" />}
-                        </span>
-                        + {garnish.name}
-                      </span>
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
-                        + {formatBRL(garnish.extra_price)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
           {/* Quantidade, Bebida Extra e Observação (só aparece após selecionar um item) */}
           {selectedDish && (
             <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
@@ -931,9 +917,16 @@ export function NewOrderView({
         {/* Coluna Direita: Resumo da Comanda */}
         <div className="space-y-5 lg:col-span-5">
           <div className="sticky top-4 space-y-5 rounded-2xl border border-[#ff7a00]/30 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-extrabold text-stone-900">
-              Resumo da Comanda
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-extrabold text-stone-900">
+                Resumo da Comanda
+              </h2>
+              {isTakeout && (
+                <span className="rounded-full bg-[#ff7a00] px-2.5 py-0.5 text-[11px] font-extrabold uppercase text-white">
+                  PARA VIAGEM
+                </span>
+              )}
+            </div>
 
             {cart.length > 0 ? (
               <div className="space-y-2.5">
