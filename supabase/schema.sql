@@ -232,9 +232,14 @@ declare
   g_pao uuid; g_alface uuid; g_tomate uuid; g_molho_casa uuid; g_queijo uuid; g_bacon uuid;
   v_prato_proteins uuid[];
   v_mania_1 uuid[]; v_mania_2 uuid[]; v_mania_3 uuid[]; v_mania_4 uuid[]; v_mania_5 uuid[];
+  v_kids_garnishes uuid[];
   v_burger_ingredients uuid[];
-  d_refri_lata uuid; d_coca_1l uuid; d_coca_2l uuid; d_guarana_1l uuid;
-  d_suco_500 uuid; d_suco_1l uuid; d_agua uuid; d_agua_gas uuid;
+  d_coca_lata uuid; d_coca_zero_lata uuid; d_fanta_laranja_lata uuid; d_fanta_uva_lata uuid;
+  d_sprite_lata uuid; d_pepsi_lata uuid; d_guarana_lata uuid;
+  d_coca_1l uuid; d_coca_zero_1l uuid; d_fanta_laranja_1l uuid; d_guarana_1l uuid; d_pepsi_1l uuid;
+  d_bare_1l uuid;
+  d_coca_15l uuid; d_coca_zero_15l uuid; d_fanta_laranja_15l uuid;
+  d_agua uuid;
 begin
   if not exists (select 1 from public.units) then
     insert into public.units (name, address, active)
@@ -280,14 +285,23 @@ begin
   end if;
 
   if not exists (select 1 from public.drinks) then
-    insert into public.drinks (name, price, sort_order) values ('Refrigerante Lata 350ml', 7.00, 1) returning id into d_refri_lata;
-    insert into public.drinks (name, price, sort_order) values ('Coca-Cola 1 Litro', 14.00, 2) returning id into d_coca_1l;
-    insert into public.drinks (name, price, sort_order) values ('Coca-Cola 2 Litros', 18.00, 3) returning id into d_coca_2l;
-    insert into public.drinks (name, price, sort_order) values ('Guaraná 1 Litro', 12.00, 4) returning id into d_guarana_1l;
-    insert into public.drinks (name, price, sort_order) values ('Suco Natural 500ml', 12.00, 5) returning id into d_suco_500;
-    insert into public.drinks (name, price, sort_order) values ('Suco Jarra 1 Litro', 22.00, 6) returning id into d_suco_1l;
-    insert into public.drinks (name, price, sort_order) values ('Água Mineral 500ml', 4.00, 7) returning id into d_agua;
-    insert into public.drinks (name, price, sort_order) values ('Água com Gás 500ml', 5.00, 8) returning id into d_agua_gas;
+    insert into public.drinks (name, price, sort_order) values ('Coca-Cola Lata', 8.00, 1) returning id into d_coca_lata;
+    insert into public.drinks (name, price, sort_order) values ('Coca-Cola Zero Lata', 8.00, 2) returning id into d_coca_zero_lata;
+    insert into public.drinks (name, price, sort_order) values ('Fanta Laranja Lata', 8.00, 3) returning id into d_fanta_laranja_lata;
+    insert into public.drinks (name, price, sort_order) values ('Fanta Uva Lata', 8.00, 4) returning id into d_fanta_uva_lata;
+    insert into public.drinks (name, price, sort_order) values ('Sprite Lata', 8.00, 5) returning id into d_sprite_lata;
+    insert into public.drinks (name, price, sort_order) values ('Pepsi Lata', 8.00, 6) returning id into d_pepsi_lata;
+    insert into public.drinks (name, price, sort_order) values ('Guaraná Lata', 8.00, 7) returning id into d_guarana_lata;
+    insert into public.drinks (name, price, sort_order) values ('Coca-Cola 1 Litro', 13.00, 8) returning id into d_coca_1l;
+    insert into public.drinks (name, price, sort_order) values ('Coca-Cola Zero 1 Litro', 13.00, 9) returning id into d_coca_zero_1l;
+    insert into public.drinks (name, price, sort_order) values ('Fanta Laranja 1 Litro', 13.00, 10) returning id into d_fanta_laranja_1l;
+    insert into public.drinks (name, price, sort_order) values ('Guaraná Antarctica 1 Litro', 13.00, 11) returning id into d_guarana_1l;
+    insert into public.drinks (name, price, sort_order) values ('Pepsi 1 Litro', 13.00, 12) returning id into d_pepsi_1l;
+    insert into public.drinks (name, price, sort_order) values ('Guaraná Baré 1 Litro', 10.00, 13) returning id into d_bare_1l;
+    insert into public.drinks (name, price, sort_order) values ('Coca-Cola 1,5 Litro', 16.00, 14) returning id into d_coca_15l;
+    insert into public.drinks (name, price, sort_order) values ('Coca-Cola Zero 1,5 Litro', 16.00, 15) returning id into d_coca_zero_15l;
+    insert into public.drinks (name, price, sort_order) values ('Fanta Laranja 1,5 Litro', 16.00, 16) returning id into d_fanta_laranja_15l;
+    insert into public.drinks (name, price, sort_order) values ('Água Mineral 500ml', 6.00, 17) returning id into d_agua;
   end if;
 
   if not exists (select 1 from public.dishes) then
@@ -297,6 +311,7 @@ begin
     v_mania_3 := array[g_arroz, g_farofa, g_salada, g_vatapa];
     v_mania_4 := array[g_arroz, g_farofa, g_salada, g_creme_chef];
     v_mania_5 := array[g_arroz, g_farofa, g_salada, g_batatonese, g_vatapa, g_creme_chef];
+    v_kids_garnishes := array[g_arroz, g_farofa];
     v_burger_ingredients := array[g_pao, g_alface, g_tomate, g_molho_casa, g_queijo, g_bacon];
 
     insert into public.dishes (dish_number, name, category, description, price, price_completo, meat_ids, garnish_ids, simples_garnish_ids, included_drink_id, sort_order) values
@@ -307,16 +322,26 @@ begin
     (5, 'MANIA 5', 'prato', 'Proteína (Carne, Frango ou Mista) com Arroz, Farofa, Salada, Batatonese, Vatapá e Creme do Chef.', 32.00, null, v_prato_proteins, v_mania_5, v_mania_5, null, 5),
     (6, 'MS Burguer / Carne', 'novidade', 'Pão, Alface, Tomate, Molho da Casa, Queijo, Carne Coxão Mole, Bacon.', 25.00, null, array[m_coxao_mole], v_burger_ingredients, v_burger_ingredients, null, 6),
     (7, 'MS Burguer / Frango', 'novidade', 'Pão, Alface, Tomate, Molho da Casa, Queijo, Peito de Frango, Bacon.', 22.00, null, array[m_peito_frango], v_burger_ingredients, v_burger_ingredients, null, 7),
-    (8, 'Carne na Pedra (Para 2 pessoas)', 'promocao', 'Escolha 2 pratos entre MANIA 1 a 5 ou Prato Kids (só Arroz e Farofa).', 70.00, null, array[m_carne_pedra], v_mania_1, v_mania_1, null, 8),
-    (9, 'Carne na Pedra (Para 3 pessoas)', 'promocao', 'Escolha 3 pratos entre MANIA 1 a 5 ou Prato Kids (só Arroz e Farofa).', 100.00, null, array[m_carne_pedra], v_mania_1, v_mania_1, null, 9),
-    (10, 'Refrigerante Lata 350ml', 'bebida', 'Bebida — Lata gelada', 7.00, null, '{}', '{}', '{}', d_refri_lata, 10),
-    (11, 'Coca-Cola 1 Litro', 'bebida', 'Bebida — Coca-Cola 1 Litro', 14.00, null, '{}', '{}', '{}', d_coca_1l, 11),
-    (12, 'Coca-Cola 2 Litros', 'bebida', 'Bebida — Coca-Cola 2 Litros', 18.00, null, '{}', '{}', '{}', d_coca_2l, 12),
-    (13, 'Guaraná 1 Litro', 'bebida', 'Bebida — Guaraná 1 Litro', 12.00, null, '{}', '{}', '{}', d_guarana_1l, 13),
-    (14, 'Suco Natural 500ml', 'bebida', 'Bebida — Suco Natural 500ml', 12.00, null, '{}', '{}', '{}', d_suco_500, 14),
-    (15, 'Suco Jarra 1 Litro', 'bebida', 'Bebida — Suco Jarra 1 Litro', 22.00, null, '{}', '{}', '{}', d_suco_1l, 15),
-    (16, 'Água Mineral 500ml', 'bebida', 'Bebida — Água Mineral sem gás', 4.00, null, '{}', '{}', '{}', d_agua, 16),
-    (17, 'Água com Gás 500ml', 'bebida', 'Bebida — Água Mineral com gás', 5.00, null, '{}', '{}', '{}', d_agua_gas, 17);
+    (8, 'Carne na Pedra (Para 2 pessoas)', 'promocao', 'Escolha 2 pratos entre MANIA 1 a 5.', 70.00, null, array[m_carne_pedra], v_mania_1, v_mania_1, null, 8),
+    (9, 'Carne na Pedra (Para 3 pessoas)', 'promocao', 'Escolha 3 pratos entre MANIA 1 a 5.', 100.00, null, array[m_carne_pedra], v_mania_1, v_mania_1, null, 9),
+    (10, 'Prato Kids', 'prato', 'Só Arroz e Farofa (prato extra separado).', 10.00, null, '{}', v_kids_garnishes, v_kids_garnishes, null, 10),
+    (11, 'Coca-Cola Lata', 'bebida', 'Refrigerante Lata 350ml', 8.00, null, '{}', '{}', '{}', d_coca_lata, 11),
+    (12, 'Coca-Cola Zero Lata', 'bebida', 'Refrigerante Lata 350ml', 8.00, null, '{}', '{}', '{}', d_coca_zero_lata, 12),
+    (13, 'Fanta Laranja Lata', 'bebida', 'Refrigerante Lata 350ml', 8.00, null, '{}', '{}', '{}', d_fanta_laranja_lata, 13),
+    (14, 'Fanta Uva Lata', 'bebida', 'Refrigerante Lata 350ml', 8.00, null, '{}', '{}', '{}', d_fanta_uva_lata, 14),
+    (15, 'Sprite Lata', 'bebida', 'Refrigerante Lata 350ml', 8.00, null, '{}', '{}', '{}', d_sprite_lata, 15),
+    (16, 'Pepsi Lata', 'bebida', 'Refrigerante Lata 350ml', 8.00, null, '{}', '{}', '{}', d_pepsi_lata, 16),
+    (17, 'Guaraná Lata', 'bebida', 'Refrigerante Lata 350ml', 8.00, null, '{}', '{}', '{}', d_guarana_lata, 17),
+    (18, 'Coca-Cola 1 Litro', 'bebida', 'Refrigerante 1 Litro', 13.00, null, '{}', '{}', '{}', d_coca_1l, 18),
+    (19, 'Coca-Cola Zero 1 Litro', 'bebida', 'Refrigerante 1 Litro', 13.00, null, '{}', '{}', '{}', d_coca_zero_1l, 19),
+    (20, 'Fanta Laranja 1 Litro', 'bebida', 'Refrigerante 1 Litro', 13.00, null, '{}', '{}', '{}', d_fanta_laranja_1l, 20),
+    (21, 'Guaraná Antarctica 1 Litro', 'bebida', 'Refrigerante 1 Litro', 13.00, null, '{}', '{}', '{}', d_guarana_1l, 21),
+    (22, 'Pepsi 1 Litro', 'bebida', 'Refrigerante 1 Litro', 13.00, null, '{}', '{}', '{}', d_pepsi_1l, 22),
+    (23, 'Guaraná Baré 1 Litro', 'bebida', 'Refrigerante 1 Litro', 10.00, null, '{}', '{}', '{}', d_bare_1l, 23),
+    (24, 'Coca-Cola 1,5 Litro', 'bebida', 'Refrigerante 1,5 Litro', 16.00, null, '{}', '{}', '{}', d_coca_15l, 24),
+    (25, 'Coca-Cola Zero 1,5 Litro', 'bebida', 'Refrigerante 1,5 Litro', 16.00, null, '{}', '{}', '{}', d_coca_zero_15l, 25),
+    (26, 'Fanta Laranja 1,5 Litro', 'bebida', 'Refrigerante 1,5 Litro', 16.00, null, '{}', '{}', '{}', d_fanta_laranja_15l, 26),
+    (27, 'Água Mineral 500ml', 'bebida', 'Água Mineral 500ml', 6.00, null, '{}', '{}', '{}', d_agua, 27);
   end if;
 end $$;
 

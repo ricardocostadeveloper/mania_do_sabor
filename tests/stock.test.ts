@@ -16,9 +16,9 @@ describe("Controle de Estoque Diário — Mania do Sabor", () => {
     );
     const coca1l = DEFAULT_MENU.drinks.find((d) => d.id === "drink-coca-1l")!;
     const refriLata = DEFAULT_MENU.drinks.find(
-      (d) => d.id === "drink-refri-lata"
+      (d) => d.id === "drink-coca-lata"
     )!;
-    const dishCoca = DEFAULT_MENU.dishes.find((d) => d.id === "dish-11")!; // Coca-Cola 1 Litro (included_drink_id = drink-coca-1l)
+    const dishCoca = DEFAULT_MENU.dishes.find((d) => d.id === "dish-18")!; // Coca-Cola 1 Litro (included_drink_id = drink-coca-1l)
     const pratoExec = DEFAULT_MENU.dishes.find((d) => d.id === "dish-01")!;
 
     const cart: CartItem[] = [
@@ -60,7 +60,7 @@ describe("Controle de Estoque Diário — Mania do Sabor", () => {
     const { updated } = applyStockDelta(stock, consumptions, "debit");
 
     const cocaStock = updated.find((s) => s.drink_id === "drink-coca-1l")!;
-    const refriStock = updated.find((s) => s.drink_id === "drink-refri-lata")!;
+    const refriStock = updated.find((s) => s.drink_id === "drink-coca-lata")!;
 
     expect(cocaStock.sold_qty).toBe(3);
     expect(cocaStock.remaining_qty).toBe(17);
@@ -83,8 +83,8 @@ describe("Controle de Estoque Diário — Mania do Sabor", () => {
       {
         id: "oi-1",
         order_id: "o-1",
-        dish_id: "dish-11",
-        dish_number: 11,
+        dish_id: "dish-18",
+        dish_number: 18,
         dish_name: "Coca-Cola 1 Litro",
         category: "bebida",
         serving_mode: "unico",

@@ -107,12 +107,6 @@ const PEDRA_COMBO_OPTIONS = [
       "Creme do Chef",
     ],
   },
-  {
-    id: "kids",
-    label: "Prato Kids",
-    detail: "Arroz e Farofa",
-    garnishes: ["Arroz", "Farofa"],
-  },
 ] as const;
 
 function getPedraSlotCount(dish: Dish | undefined): number {
@@ -833,9 +827,9 @@ export function NewOrderView({
                   Escolha os {pedraSlotCount} Pratos da Carne na Pedra
                 </h2>
                 <p className="mt-0.5 text-xs text-stone-500">
-                  Escolha entre <strong>MANIA 1 a 5</strong> ou{" "}
-                  <strong>Prato Kids</strong> (só Arroz e Farofa — exclusivo da
-                  Carne na Pedra).
+                  Escolha entre os pratos <strong>MANIA 1 a 5</strong>. (O{" "}
+                  <strong>Prato Kids — R$ 10,00</strong> é pedido separado na
+                  aba Pratos).
                 </p>
               </div>
 

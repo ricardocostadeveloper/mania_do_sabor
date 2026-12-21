@@ -32,7 +32,7 @@ import type {
 const LS_KEYS = {
   orders: "mds_orders_v1",
   cash: "mds_cash_sessions_v1",
-  menu: "mds_menu_v3",
+  menu: "mds_menu_v4",
   counter: "mds_order_counter_v1",
   units: "mds_units_v1",
   users: "mds_users_v1",
