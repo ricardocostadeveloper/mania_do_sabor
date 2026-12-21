@@ -950,13 +950,21 @@ export function NewOrderView({
             <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-bold text-stone-900">
-                    Acompanhamentos Inclusos
+                  <h2 className="text-sm font-bold text-[#0f146d]">
+                    {selectedDish.category === "novidade" ||
+                    selectedDish.name.toLowerCase().includes("burguer") ||
+                    selectedDish.name.toLowerCase().includes("sandu")
+                      ? "Ingredientes do Sanduíche / Hambúrguer"
+                      : "Acompanhamentos Inclusos"}
                   </h2>
                   <p className="text-xs text-stone-500">
                     Já vêm marcados.{" "}
                     <strong className="text-red-700">Desmarque</strong> se o
-                    cliente não quiser algum (ex: sem farofa).
+                    cliente não quiser algum (ex:{" "}
+                    {selectedDish.category === "novidade"
+                      ? "sem alface, sem bacon"
+                      : "sem salada, sem farofa"}
+                    ).
                   </p>
                 </div>
 

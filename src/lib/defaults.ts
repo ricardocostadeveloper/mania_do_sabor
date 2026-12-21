@@ -63,6 +63,15 @@ const MANIA_5_GARNISHES = [
   "garn-creme-chef",
 ];
 
+const BURGER_INGREDIENTS = [
+  "garn-pao",
+  "garn-alface",
+  "garn-tomate",
+  "garn-molho-casa",
+  "garn-queijo",
+  "garn-bacon",
+];
+
 export const DEFAULT_MENU: MenuData = {
   meats: [
     { id: "meat-carne", name: "Carne", sort_order: 1, active: true },
@@ -80,6 +89,12 @@ export const DEFAULT_MENU: MenuData = {
     { id: "garn-vatapa", name: "Vatapá", extra_price: 7, sort_order: 5, active: true },
     { id: "garn-creme-chef", name: "Creme do Chef", extra_price: 8, sort_order: 6, active: true },
     { id: "garn-batata-frita", name: "Batata Frita", extra_price: 10, sort_order: 7, active: true },
+    { id: "garn-pao", name: "Pão", extra_price: 3, sort_order: 8, active: true },
+    { id: "garn-alface", name: "Alface", extra_price: 2, sort_order: 9, active: true },
+    { id: "garn-tomate", name: "Tomate", extra_price: 2, sort_order: 10, active: true },
+    { id: "garn-molho-casa", name: "Molho da Casa", extra_price: 3, sort_order: 11, active: true },
+    { id: "garn-queijo", name: "Queijo", extra_price: 4, sort_order: 12, active: true },
+    { id: "garn-bacon", name: "Bacon", extra_price: 5, sort_order: 13, active: true },
   ],
   drinks: [
     { id: "drink-refri-lata", name: "Refrigerante Lata 350ml", price: 7, sort_order: 1, active: true },
@@ -189,8 +204,8 @@ export const DEFAULT_MENU: MenuData = {
       price: 25,
       price_completo: null,
       meat_ids: ["meat-coxao-mole"],
-      garnish_ids: [],
-      simples_garnish_ids: [],
+      garnish_ids: BURGER_INGREDIENTS,
+      simples_garnish_ids: BURGER_INGREDIENTS,
       included_drink_id: null,
       image_url: "",
       sort_order: 6,
@@ -206,8 +221,8 @@ export const DEFAULT_MENU: MenuData = {
       price: 22,
       price_completo: null,
       meat_ids: ["meat-peito-frango"],
-      garnish_ids: [],
-      simples_garnish_ids: [],
+      garnish_ids: BURGER_INGREDIENTS,
+      simples_garnish_ids: BURGER_INGREDIENTS,
       included_drink_id: null,
       image_url: "",
       sort_order: 7,

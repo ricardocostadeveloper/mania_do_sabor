@@ -721,8 +721,8 @@ export function MenuView({
                             className="mt-0.5 w-full rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-sm font-bold text-stone-900 outline-none focus:border-[#ff7a00]"
                           >
                             <option value="prato">Prato</option>
-                            <option value="promocao">Promoção</option>
-                            <option value="novidade">Novidade</option>
+                            <option value="promocao">Carne na Pedra / Promoção</option>
+                            <option value="novidade">MS Burguer / Sanduíche</option>
                             <option value="bebida">Bebida</option>
                             <option value="sobremesa">Sobremesa</option>
                           </select>
@@ -982,8 +982,8 @@ export function MenuView({
                 className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm outline-none focus:border-[#ff7a00] focus:bg-white"
               >
                 <option value="prato">Prato</option>
-                <option value="promocao">Promoção</option>
-                <option value="novidade">Novidade</option>
+                <option value="promocao">Carne na Pedra / Promoção</option>
+                <option value="novidade">MS Burguer / Sanduíche</option>
                 <option value="bebida">Bebida</option>
                 <option value="sobremesa">Sobremesa</option>
               </select>

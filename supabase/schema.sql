@@ -229,8 +229,10 @@ declare
   m_coxao_mole uuid; m_peito_frango uuid; m_carne_pedra uuid;
   g_arroz uuid; g_farofa uuid; g_salada uuid; g_batatonese uuid;
   g_vatapa uuid; g_creme_chef uuid; g_batata_frita uuid;
+  g_pao uuid; g_alface uuid; g_tomate uuid; g_molho_casa uuid; g_queijo uuid; g_bacon uuid;
   v_prato_proteins uuid[];
   v_mania_1 uuid[]; v_mania_2 uuid[]; v_mania_3 uuid[]; v_mania_4 uuid[]; v_mania_5 uuid[];
+  v_burger_ingredients uuid[];
   d_refri_lata uuid; d_coca_1l uuid; d_coca_2l uuid; d_guarana_1l uuid;
   d_suco_500 uuid; d_suco_1l uuid; d_agua uuid; d_agua_gas uuid;
 begin
@@ -269,6 +271,12 @@ begin
     insert into public.garnishes (name, extra_price, sort_order) values ('Vatapá', 7.00, 5) returning id into g_vatapa;
     insert into public.garnishes (name, extra_price, sort_order) values ('Creme do Chef', 8.00, 6) returning id into g_creme_chef;
     insert into public.garnishes (name, extra_price, sort_order) values ('Batata Frita', 10.00, 7) returning id into g_batata_frita;
+    insert into public.garnishes (name, extra_price, sort_order) values ('Pão', 3.00, 8) returning id into g_pao;
+    insert into public.garnishes (name, extra_price, sort_order) values ('Alface', 2.00, 9) returning id into g_alface;
+    insert into public.garnishes (name, extra_price, sort_order) values ('Tomate', 2.00, 10) returning id into g_tomate;
+    insert into public.garnishes (name, extra_price, sort_order) values ('Molho da Casa', 3.00, 11) returning id into g_molho_casa;
+    insert into public.garnishes (name, extra_price, sort_order) values ('Queijo', 4.00, 12) returning id into g_queijo;
+    insert into public.garnishes (name, extra_price, sort_order) values ('Bacon', 5.00, 13) returning id into g_bacon;
   end if;
 
   if not exists (select 1 from public.drinks) then
@@ -289,6 +297,7 @@ begin
     v_mania_3 := array[g_arroz, g_farofa, g_salada, g_vatapa];
     v_mania_4 := array[g_arroz, g_farofa, g_salada, g_creme_chef];
     v_mania_5 := array[g_arroz, g_farofa, g_salada, g_batatonese, g_vatapa, g_creme_chef];
+    v_burger_ingredients := array[g_pao, g_alface, g_tomate, g_molho_casa, g_queijo, g_bacon];
 
     insert into public.dishes (dish_number, name, category, description, price, price_completo, meat_ids, garnish_ids, simples_garnish_ids, included_drink_id, sort_order) values
     (1, 'MANIA 1', 'prato', 'Proteína (Carne, Frango ou Mista) com Arroz, Farofa e Salada.', 20.00, null, v_prato_proteins, v_mania_1, v_mania_1, null, 1),
@@ -296,8 +305,8 @@ begin
     (3, 'MANIA 3', 'prato', 'Proteína (Carne, Frango ou Mista) com Arroz, Farofa, Salada e Vatapá.', 25.00, null, v_prato_proteins, v_mania_3, v_mania_3, null, 3),
     (4, 'MANIA 4', 'prato', 'Proteína (Carne, Frango ou Mista) com Arroz, Farofa, Salada e Creme do Chef.', 28.00, null, v_prato_proteins, v_mania_4, v_mania_4, null, 4),
     (5, 'MANIA 5', 'prato', 'Proteína (Carne, Frango ou Mista) com Arroz, Farofa, Salada, Batatonese, Vatapá e Creme do Chef.', 32.00, null, v_prato_proteins, v_mania_5, v_mania_5, null, 5),
-    (6, 'MS Burguer / Carne', 'novidade', 'Pão, Alface, Tomate, Molho da Casa, Queijo, Carne Coxão Mole, Bacon.', 25.00, null, array[m_coxao_mole], '{}', '{}', null, 6),
-    (7, 'MS Burguer / Frango', 'novidade', 'Pão, Alface, Tomate, Molho da Casa, Queijo, Peito de Frango, Bacon.', 22.00, null, array[m_peito_frango], '{}', '{}', null, 7),
+    (6, 'MS Burguer / Carne', 'novidade', 'Pão, Alface, Tomate, Molho da Casa, Queijo, Carne Coxão Mole, Bacon.', 25.00, null, array[m_coxao_mole], v_burger_ingredients, v_burger_ingredients, null, 6),
+    (7, 'MS Burguer / Frango', 'novidade', 'Pão, Alface, Tomate, Molho da Casa, Queijo, Peito de Frango, Bacon.', 22.00, null, array[m_peito_frango], v_burger_ingredients, v_burger_ingredients, null, 7),
     (8, 'Carne na Pedra (Para 2 pessoas)', 'promocao', 'Escolha 2 pratos entre MANIA 1 a 5 ou Prato Kids (só Arroz e Farofa).', 70.00, null, array[m_carne_pedra], v_mania_1, v_mania_1, null, 8),
     (9, 'Carne na Pedra (Para 3 pessoas)', 'promocao', 'Escolha 3 pratos entre MANIA 1 a 5 ou Prato Kids (só Arroz e Farofa).', 100.00, null, array[m_carne_pedra], v_mania_1, v_mania_1, null, 9),
     (10, 'Refrigerante Lata 350ml', 'bebida', 'Bebida — Lata gelada', 7.00, null, '{}', '{}', '{}', d_refri_lata, 10),
