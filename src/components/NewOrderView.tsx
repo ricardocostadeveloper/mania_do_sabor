@@ -157,6 +157,10 @@ export function NewOrderView({
   const [pedraRemovedGarnishes, setPedraRemovedGarnishes] = useState<
     Record<number, string[]>
   >({});
+  const [kidsExtraQty, setKidsExtraQty] = useState(0);
+  const [kidsRemovedGarnishes, setKidsRemovedGarnishes] = useState<string[]>(
+    []
+  );
   const [servingMode, setServingMode] = useState<ServingMode>("completo");
   const [selectedGarnishIds, setSelectedGarnishIds] = useState<string[]>([]);
   const [extraGarnishIds, setExtraGarnishIds] = useState<string[]>([]);
@@ -174,6 +178,11 @@ export function NewOrderView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmItems, setConfirmItems] = useState<CartItem[] | null>(null);
 
+  const kidsDish = useMemo(
+    () => activeDishes.find((d) => d.name.toLowerCase().includes("kids")),
+    [activeDishes]
+  );
+
   const selectedDish: Dish | undefined = activeDishes.find(
     (d) => d.id === selectedDishId
   );
@@ -189,6 +198,8 @@ export function NewOrderView({
     setSelectedDishId("");
     setPedraChoices([]);
     setPedraRemovedGarnishes({});
+    setKidsExtraQty(0);
+    setKidsRemovedGarnishes([]);
     setSelectedGarnishIds([]);
     setExtraGarnishIds([]);
     setExtraDrinkId("");
@@ -205,6 +216,8 @@ export function NewOrderView({
     const slots = getPedraSlotCount(dish);
     setPedraChoices(slots > 0 ? Array.from({ length: slots }, () => "MANIA 1") : []);
     setPedraRemovedGarnishes({});
+    setKidsExtraQty(0);
+    setKidsRemovedGarnishes([]);
     const nextMode: ServingMode =
       dish.price_completo !== null ? "completo" : "unico";
     setServingMode(nextMode);
@@ -218,6 +231,9 @@ export function NewOrderView({
   const filteredDishes = useMemo(() => {
     const q = dishSearch.trim().toLowerCase();
     return activeDishes.filter((d) => {
+      if (kidsDish && d.id === kidsDish.id) {
+        return false;
+      }
       if (categoryFilter !== "todos" && d.category !== categoryFilter) {
         return false;
       }
@@ -322,8 +338,13 @@ export function NewOrderView({
 
   const pedraSlotCount = getPedraSlotCount(selectedDish);
 
-  const buildCurrentCartItem = (): CartItem | null => {
-    if (!selectedDish) return null;
+  const kidsExtraSubtotal =
+    pedraSlotCount > 0 && kidsDish && kidsExtraQty > 0
+      ? kidsDish.price * kidsExtraQty
+      : 0;
+
+  const buildCurrentCartItems = (): CartItem[] => {
+    if (!selectedDish) return [];
     const comboSummary =
       pedraSlotCount > 0
         ? `Pratos: ${pedraChoices
@@ -343,7 +364,7 @@ export function NewOrderView({
         : comboSummary
       : trimmedNotes;
 
-    return {
+    const mainItem: CartItem = {
       tempId: crypto.randomUUID(),
       dish: selectedDish,
       serving_mode:
@@ -360,6 +381,36 @@ export function NewOrderView({
       subtotal: currentSubtotal,
       item_notes: finalItemNotes,
     };
+
+    const items: CartItem[] = [mainItem];
+
+    if (pedraSlotCount > 0 && kidsDish && kidsExtraQty > 0) {
+      const kidsDefaultGarns = activeGarnishes.filter((g) =>
+        kidsDish.garnish_ids.includes(g.id)
+      );
+      const kidsIncluded = kidsDefaultGarns
+        .filter((g) => !kidsRemovedGarnishes.includes(g.name))
+        .map((g) => ({ id: g.id, name: g.name, extra_price: 0 }));
+
+      items.push({
+        tempId: crypto.randomUUID(),
+        dish: kidsDish,
+        serving_mode: "unico",
+        meats: [],
+        included_garnishes: kidsIncluded,
+        removed_garnishes: kidsRemovedGarnishes,
+        extra_garnishes: [],
+        included_drink: null,
+        extra_drink: null,
+        doneness: "",
+        quantity: kidsExtraQty,
+        unit_price: kidsDish.price,
+        subtotal: kidsDish.price * kidsExtraQty,
+        item_notes: "Extra da Carne na Pedra",
+      });
+    }
+
+    return items;
   };
 
   const resetCurrentItem = () => {
@@ -367,6 +418,8 @@ export function NewOrderView({
     setSelectedMeatId("");
     setPedraChoices([]);
     setPedraRemovedGarnishes({});
+    setKidsExtraQty(0);
+    setKidsRemovedGarnishes([]);
     setSelectedGarnishIds([]);
     setExtraGarnishIds([]);
     setDoneness("Ao ponto");
@@ -388,9 +441,9 @@ export function NewOrderView({
   };
 
   const handleAddToCart = () => {
-    const item = buildCurrentCartItem();
-    if (!item) return;
-    setCart((prev) => [...prev, item]);
+    const items = buildCurrentCartItems();
+    if (items.length === 0) return;
+    setCart((prev) => [...prev, ...items]);
     resetCurrentItem();
   };
 
@@ -399,7 +452,8 @@ export function NewOrderView({
   };
 
   const cartTotal = cart.reduce((sum, i) => sum + i.subtotal, 0);
-  const orderTotal = cart.length > 0 ? cartTotal : currentSubtotal;
+  const orderTotal =
+    cart.length > 0 ? cartTotal : currentSubtotal + kidsExtraSubtotal;
 
   const cashReceived = Number(cashReceivedInput.replace(",", ".")) || 0;
   const changeAmount =
@@ -419,12 +473,12 @@ export function NewOrderView({
 
     let itemsToConfirm = cart;
     if (itemsToConfirm.length === 0) {
-      const current = buildCurrentCartItem();
-      if (!current) {
+      const currentItems = buildCurrentCartItems();
+      if (currentItems.length === 0) {
         setErrorMsg("Selecione pelo menos 1 item do cardápio.");
         return;
       }
-      itemsToConfirm = [current];
+      itemsToConfirm = currentItems;
     }
 
     setConfirmItems(itemsToConfirm);
@@ -816,6 +870,93 @@ export function NewOrderView({
                   );
                 })}
               </div>
+
+              {/* Aba / Seção exclusiva de Prato Kids Extra dentro da Carne na Pedra */}
+              {kidsDish && (
+                <div className="mt-4 rounded-xl border-2 border-dashed border-[#ff7a00]/50 bg-orange-50/50 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full bg-[#0f146d] px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-white">
+                          Extra Opcional
+                        </span>
+                        <h3 className="text-sm font-extrabold text-[#0f146d]">
+                          {kidsDish.name} — {formatBRL(kidsDish.price)}
+                        </h3>
+                      </div>
+                      <p className="mt-0.5 text-xs text-stone-600">
+                        Só Arroz e Farofa (exclusivo ao pedir Carne na Pedra).
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 rounded-xl border border-stone-200 bg-white p-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setKidsExtraQty((q) => Math.max(0, q - 1))
+                        }
+                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200"
+                        aria-label="Diminuir Prato Kids"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <span className="min-w-6 text-center text-sm font-extrabold text-[#0f146d]">
+                        {kidsExtraQty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setKidsExtraQty((q) => q + 1)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ff7a00] text-white hover:bg-[#ea580c]"
+                        aria-label="Adicionar Prato Kids"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {kidsExtraQty > 0 && (
+                    <div className="mt-2.5 border-t border-orange-200/70 pt-2.5">
+                      <div className="text-[11px] font-bold text-stone-600">
+                        Guarnições do Prato Kids{" "}
+                        <span className="font-normal text-stone-400">
+                          (desmarque se não quiser):
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {["Arroz", "Farofa"].map((gName) => {
+                          const isRemoved =
+                            kidsRemovedGarnishes.includes(gName);
+                          return (
+                            <button
+                              key={gName}
+                              type="button"
+                              onClick={() =>
+                                setKidsRemovedGarnishes((prev) =>
+                                  prev.includes(gName)
+                                    ? prev.filter((x) => x !== gName)
+                                    : [...prev, gName]
+                                )
+                              }
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                                isRemoved
+                                  ? "border-red-300 bg-red-50 text-red-700 line-through"
+                                  : "border-emerald-300 bg-emerald-50 text-emerald-800"
+                              }`}
+                            >
+                              {!isRemoved ? (
+                                <Check className="h-3 w-3" />
+                              ) : (
+                                <X className="h-3 w-3" />
+                              )}
+                              {isRemoved ? `SEM ${gName}` : gName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
           )}
 
@@ -827,9 +968,8 @@ export function NewOrderView({
                   Escolha os {pedraSlotCount} Pratos da Carne na Pedra
                 </h2>
                 <p className="mt-0.5 text-xs text-stone-500">
-                  Escolha entre os pratos <strong>MANIA 1 a 5</strong>. (O{" "}
-                  <strong>Prato Kids — R$ 10,00</strong> é pedido separado na
-                  aba Pratos).
+                  Escolha entre os pratos <strong>MANIA 1 a 5</strong> e, se
+                  desejar, adicione <strong>Prato Kids</strong> na aba abaixo.
                 </p>
               </div>
 
@@ -934,6 +1074,93 @@ export function NewOrderView({
                   );
                 })}
               </div>
+
+              {/* Aba / Seção exclusiva de Prato Kids Extra dentro da Carne na Pedra */}
+              {kidsDish && (
+                <div className="mt-4 rounded-xl border-2 border-dashed border-[#ff7a00]/50 bg-orange-50/50 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full bg-[#0f146d] px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-white">
+                          Extra Opcional
+                        </span>
+                        <h3 className="text-sm font-extrabold text-[#0f146d]">
+                          {kidsDish.name} — {formatBRL(kidsDish.price)}
+                        </h3>
+                      </div>
+                      <p className="mt-0.5 text-xs text-stone-600">
+                        Só Arroz e Farofa (exclusivo ao pedir Carne na Pedra).
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 rounded-xl border border-stone-200 bg-white p-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setKidsExtraQty((q) => Math.max(0, q - 1))
+                        }
+                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200"
+                        aria-label="Diminuir Prato Kids"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <span className="min-w-6 text-center text-sm font-extrabold text-[#0f146d]">
+                        {kidsExtraQty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setKidsExtraQty((q) => q + 1)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ff7a00] text-white hover:bg-[#ea580c]"
+                        aria-label="Adicionar Prato Kids"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {kidsExtraQty > 0 && (
+                    <div className="mt-2.5 border-t border-orange-200/70 pt-2.5">
+                      <div className="text-[11px] font-bold text-stone-600">
+                        Guarnições do Prato Kids{" "}
+                        <span className="font-normal text-stone-400">
+                          (desmarque se não quiser):
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {["Arroz", "Farofa"].map((gName) => {
+                          const isRemoved =
+                            kidsRemovedGarnishes.includes(gName);
+                          return (
+                            <button
+                              key={gName}
+                              type="button"
+                              onClick={() =>
+                                setKidsRemovedGarnishes((prev) =>
+                                  prev.includes(gName)
+                                    ? prev.filter((x) => x !== gName)
+                                    : [...prev, gName]
+                                )
+                              }
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                                isRemoved
+                                  ? "border-red-300 bg-red-50 text-red-700 line-through"
+                                  : "border-emerald-300 bg-emerald-50 text-emerald-800"
+                              }`}
+                            >
+                              {!isRemoved ? (
+                                <Check className="h-3 w-3" />
+                              ) : (
+                                <X className="h-3 w-3" />
+                              )}
+                              {isRemoved ? `SEM ${gName}` : gName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
           )}
 
@@ -1107,7 +1334,7 @@ export function NewOrderView({
               <div className="text-sm text-stone-600">
                 Valor deste item:{" "}
                 <span className="font-bold text-stone-900">
-                  {formatBRL(currentSubtotal)}
+                  {formatBRL(currentSubtotal + kidsExtraSubtotal)}
                 </span>
               </div>
               <button
