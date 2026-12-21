@@ -21,7 +21,7 @@ body {
 }
 
 /* =========================================================================
-   Impressão Térmica 58mm (Kapbom KA-1445 e compatíveis)
+   Impressão Térmica 80mm (T80C-WF Wi-Fi/USB com Guilhotina e compatíveis)
    ========================================================================= */
 .print-only {
   display: none;
@@ -29,7 +29,7 @@ body {
 
 @media print {
   @page {
-    size: 58mm auto;
+    size: 80mm auto;
     margin: 2mm;
   }
 
@@ -46,12 +46,12 @@ body {
 
   .print-only {
     display: block !important;
-    width: 54mm;
-    max-width: 54mm;
+    width: 72mm;
+    max-width: 72mm;
     margin: 0 auto;
     font-family: "Courier New", Courier, monospace;
-    font-size: 11px;
-    line-height: 1.3;
+    font-size: 12px;
+    line-height: 1.35;
     color: #000000 !important;
   }
 }

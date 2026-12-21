@@ -121,6 +121,9 @@ export function buildEscPosBytes(order: Order): Uint8Array {
   line("Obrigado pela preferencia!");
   pushBytes(0x0a, 0x0a, 0x0a);
 
+  // GS V 66 0 — Avança e aciona a guilhotina automática (80mm T80C-WF e compatíveis)
+  pushBytes(0x1d, 0x56, 0x42, 0x00);
+
   return new Uint8Array(chunks);
 }
 
