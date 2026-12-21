@@ -18,7 +18,12 @@ import {
 } from "lucide-react";
 import { ProductImage } from "@/components/ProductImage";
 import { PAYMENT_LABELS, formatBRL, formatDishNumber } from "@/lib/format";
-import { findMatchingStockItem, resolveDrinkForDish } from "@/lib/stock";
+import {
+  applyStockDelta,
+  extractConsumptionFromCart,
+  findMatchingStockItem,
+  resolveDrinkForDish,
+} from "@/lib/stock";
 import type {
   CartItem,
   DailyStockItem,
@@ -440,9 +445,52 @@ export function NewOrderView({
     );
   };
 
+  const effectiveDailyStock: DailyStockItem[] = useMemo(() => {
+    if (dailyStock.length === 0) return [];
+    if (cart.length === 0) return dailyStock;
+    const reserved = extractConsumptionFromCart(cart, activeDrinks);
+    return dailyStock.map((item) => {
+      const match = reserved.find(
+        (c) =>
+          (c.drink_id && item.drink_id === c.drink_id) ||
+          (c.dish_id && item.dish_id === c.dish_id) ||
+          c.item_name.trim().toLowerCase() === item.item_name.trim().toLowerCase()
+      );
+      if (!match) return item;
+      const nextRemaining = Math.max(0, item.remaining_qty - match.quantity);
+      return {
+        ...item,
+        sold_qty: item.sold_qty + match.quantity,
+        remaining_qty: nextRemaining,
+      };
+    });
+  }, [dailyStock, cart, activeDrinks]);
+
+  const drinkStockSummary = useMemo(() => {
+    const drinks = effectiveDailyStock.filter((s) => s.category === "bebida");
+    const availableCount = drinks.filter((d) => d.remaining_qty > 0).length;
+    const outCount = drinks.filter((d) => d.remaining_qty <= 0).length;
+    const lowCount = drinks.filter(
+      (d) => d.remaining_qty > 0 && d.remaining_qty <= d.min_alert_qty
+    ).length;
+    return { drinks, availableCount, outCount, lowCount };
+  }, [effectiveDailyStock]);
+
   const handleAddToCart = () => {
+    setErrorMsg(null);
     const items = buildCurrentCartItems();
     if (items.length === 0) return;
+    if (effectiveDailyStock.length > 0) {
+      try {
+        const consumptions = extractConsumptionFromCart(items, activeDrinks);
+        applyStockDelta(effectiveDailyStock, consumptions, "debit");
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error ? err.message : "Estoque insuficiente."
+        );
+        return;
+      }
+    }
     setCart((prev) => [...prev, ...items]);
     resetCurrentItem();
   };
@@ -477,6 +525,20 @@ export function NewOrderView({
       if (currentItems.length === 0) {
         setErrorMsg("Selecione pelo menos 1 item do cardápio.");
         return;
+      }
+      if (effectiveDailyStock.length > 0) {
+        try {
+          const consumptions = extractConsumptionFromCart(
+            currentItems,
+            activeDrinks
+          );
+          applyStockDelta(effectiveDailyStock, consumptions, "debit");
+        } catch (err) {
+          setErrorMsg(
+            err instanceof Error ? err.message : "Estoque insuficiente."
+          );
+          return;
+        }
       }
       itemsToConfirm = currentItems;
     }
@@ -625,15 +687,72 @@ export function NewOrderView({
             </div>
 
             {!selectedDish && (
-              <div className="relative mt-3">
-                <Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-stone-400" />
-                <input
-                  type="text"
-                  value={dishSearch}
-                  onChange={(e) => setDishSearch(e.target.value)}
-                  placeholder="Buscar pelo número (ex: 01, 12) ou nome (ex: parmegiana, coca)..."
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2 pr-3 pl-9 text-sm text-stone-900 outline-none focus:border-[#ff7a00] focus:bg-white"
-                />
+              <div className="mt-3 space-y-2.5">
+                {/* Painel dinâmico de Estoque de Bebidas Hoje */}
+                {drinkStockSummary.drinks.length > 0 ? (
+                  <div className="rounded-xl border border-[#0f146d]/15 bg-[#0f146d]/[0.03] p-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-bold">
+                      <span className="inline-flex items-center gap-1.5 text-[#0f146d]">
+                        <CupSoda className="h-3.5 w-3.5 text-[#ff7a00]" />
+                        Bebidas Disponíveis Hoje (
+                        {drinkStockSummary.availableCount}/
+                        {drinkStockSummary.drinks.length})
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {drinkStockSummary.lowCount > 0 && (
+                          <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-extrabold text-orange-800">
+                            {drinkStockSummary.lowCount} baixo
+                          </span>
+                        )}
+                        {drinkStockSummary.outCount > 0 && (
+                          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-extrabold text-red-700">
+                            {drinkStockSummary.outCount} esgotada(s)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {drinkStockSummary.drinks.map((dr) => {
+                        const isOut = dr.remaining_qty <= 0;
+                        const isLow =
+                          !isOut && dr.remaining_qty <= dr.min_alert_qty;
+                        return (
+                          <span
+                            key={dr.id}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-bold ${
+                              isOut
+                                ? "border-red-200 bg-red-50 text-red-700 line-through"
+                                : isLow
+                                  ? "border-orange-200 bg-orange-50 text-orange-800"
+                                  : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                            }`}
+                          >
+                            {dr.item_name}:{" "}
+                            <strong>
+                              {isOut ? "ESGOTADO" : `${dr.remaining_qty} un.`}
+                            </strong>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-stone-200 bg-stone-50 px-3 py-2 text-[11px] font-medium text-stone-500">
+                    Estoque de bebidas do dia ainda não foi aberto pelo
+                    administrador.
+                  </div>
+                )}
+
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-stone-400" />
+                  <input
+                    type="text"
+                    value={dishSearch}
+                    onChange={(e) => setDishSearch(e.target.value)}
+                    placeholder="Buscar pelo número (ex: 01, 12) ou nome (ex: parmegiana, coca)..."
+                    className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2 pr-3 pl-9 text-sm text-stone-900 outline-none focus:border-[#ff7a00] focus:bg-white"
+                  />
+                </div>
               </div>
             )}
 
@@ -653,8 +772,8 @@ export function NewOrderView({
                     ? resolveDrinkForDish(dish, activeDrinks)
                     : null;
                 const stockEntry =
-                  dailyStock.length > 0
-                    ? findMatchingStockItem(dailyStock, {
+                  effectiveDailyStock.length > 0
+                    ? findMatchingStockItem(effectiveDailyStock, {
                         drink_id: matchedDrink?.id ?? comboDrink?.id ?? null,
                         dish_id: dish.id,
                         item_name: matchedDrink?.name ?? dish.name,
@@ -1293,8 +1412,8 @@ export function NewOrderView({
                     <option value="">Nenhuma bebida extra</option>
                     {activeDrinks.map((drink) => {
                       const dStock =
-                        dailyStock.length > 0
-                          ? findMatchingStockItem(dailyStock, {
+                        effectiveDailyStock.length > 0
+                          ? findMatchingStockItem(effectiveDailyStock, {
                               drink_id: drink.id,
                               dish_id: null,
                               item_name: drink.name,

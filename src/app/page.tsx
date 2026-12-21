@@ -694,6 +694,7 @@ export default function HomePage() {
             stockItems={dailyStock}
             menu={menu}
             unit={activeOperationalUnit}
+            isAdmin={isAdmin}
             onUpsertStock={handleUpsertStock}
             onOpenDefaultStock={handleOpenDefaultStock}
             onDeleteStock={handleDeleteStock}

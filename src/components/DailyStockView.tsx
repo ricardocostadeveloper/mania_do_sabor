@@ -18,6 +18,7 @@ interface DailyStockViewProps {
   stockItems: DailyStockItem[];
   menu: MenuData;
   unit: Unit | null;
+  isAdmin?: boolean;
   onUpsertStock: (input: {
     id?: string;
     unit_id: string | null;
@@ -36,6 +37,7 @@ export function DailyStockView({
   stockItems,
   menu,
   unit,
+  isAdmin = true,
   onUpsertStock,
   onOpenDefaultStock,
   onDeleteStock,
@@ -214,17 +216,23 @@ export function DailyStockView({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenDefaults}
-          disabled={openingDefaults}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#ff7a00] px-4 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#ea580c] disabled:opacity-60"
-        >
-          <Sparkles className="h-4 w-4" />
-          {openingDefaults
-            ? "Abrindo estoque..."
-            : "Abrir Estoque Padrão de Bebidas"}
-        </button>
+        {isAdmin ? (
+          <button
+            type="button"
+            onClick={handleOpenDefaults}
+            disabled={openingDefaults}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#ff7a00] px-4 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#ea580c] disabled:opacity-60"
+          >
+            <Sparkles className="h-4 w-4" />
+            {openingDefaults
+              ? "Abrindo estoque..."
+              : "Abrir Estoque Padrão de Bebidas"}
+          </button>
+        ) : (
+          <div className="rounded-xl border border-blue-300/40 bg-white/10 px-4 py-2.5 text-xs font-bold text-blue-100">
+            Visualização do Estoque • Somente Administradores podem alterar
+          </div>
+        )}
       </div>
 
       {feedback && (
@@ -272,11 +280,12 @@ export function DailyStockView({
         </div>
       </div>
 
-      {/* Adicionar item manual ao estoque de hoje */}
-      <form
-        onSubmit={handleAddCustom}
-        className="flex flex-wrap items-end gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs"
-      >
+      {/* Adicionar item manual ao estoque de hoje (somente Admin) */}
+      {isAdmin && (
+        <form
+          onSubmit={handleAddCustom}
+          className="flex flex-wrap items-end gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs"
+        >
         <div className="min-w-[220px] flex-1">
           <label className="block text-xs font-bold uppercase text-[#0f146d]">
             Adicionar Bebida ou Prato ao Estoque de Hoje
@@ -317,6 +326,7 @@ export function DailyStockView({
           {adding ? "Adicionando..." : "Adicionar ao Estoque"}
         </button>
       </form>
+      )}
 
       {/* Lista de itens controlados */}
       {stockItems.length === 0 ? (
@@ -326,9 +336,15 @@ export function DailyStockView({
             Nenhum item no estoque de hoje ainda
           </h3>
           <p className="mx-auto mt-1 max-w-md text-xs text-stone-500">
-            Clique em <strong>Abrir Estoque Padrão de Bebidas</strong> acima para
-            carregar todas as bebidas ativas com 20 unidades iniciais, ou adicione
-            manualmente um item específico.
+            {isAdmin
+              ? (
+                <>
+                  Clique em <strong>Abrir Estoque Padrão de Bebidas</strong>{" "}
+                  acima para carregar todas as bebidas ativas com 20 unidades
+                  iniciais, ou adicione manualmente um item específico.
+                </>
+              )
+              : "Aguarde um administrador abrir o estoque de bebidas do dia."}
           </p>
         </div>
       ) : (
@@ -388,14 +404,16 @@ export function DailyStockView({
                     </h4>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onDeleteStock(item.id)}
-                    title="Remover controle deste item hoje"
-                    className="rounded-lg p-1.5 text-stone-400 hover:bg-red-50 hover:text-red-600"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteStock(item.id)}
+                      title="Remover controle deste item hoje"
+                      className="rounded-lg p-1.5 text-stone-400 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
 
                 {/* Barra de progresso visual */}
@@ -430,7 +448,8 @@ export function DailyStockView({
                   </div>
                 </div>
 
-                {/* Controles rápidos de reposição / ajuste */}
+                {/* Controles rápidos de reposição / ajuste (somente Admin) */}
+                {isAdmin && (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3">
                   <div className="flex items-center gap-1.5">
                     <button
@@ -494,6 +513,7 @@ export function DailyStockView({
                     </button>
                   </div>
                 </div>
+                )}
               </div>
             );
           })}

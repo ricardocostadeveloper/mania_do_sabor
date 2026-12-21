@@ -59,6 +59,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await getServerSession();
   if (!session) return unauthorizedResponse();
+  if (session.role !== "admin") return forbiddenResponse();
   if (!supabaseAdmin) {
     return NextResponse.json(
       { error: "Supabase não configurado." },
@@ -174,6 +175,7 @@ export async function POST(req: Request) {
 export async function PUT(req: Request) {
   const session = await getServerSession();
   if (!session) return unauthorizedResponse();
+  if (session.role !== "admin") return forbiddenResponse();
   if (!supabaseAdmin) {
     return NextResponse.json(
       { error: "Supabase não configurado." },
@@ -248,6 +250,7 @@ export async function PUT(req: Request) {
 export async function DELETE(req: Request) {
   const session = await getServerSession();
   if (!session) return unauthorizedResponse();
+  if (session.role !== "admin") return forbiddenResponse();
   if (!supabaseAdmin) {
     return NextResponse.json(
       { error: "Supabase não configurado." },
