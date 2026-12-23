@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -72,8 +72,8 @@ export function DashboardView({
       }
       setStartDate(toLocalDateInput(start));
       setEndDate(toLocalDateInput(finish));
-      setStartTime("20:00");
-      setEndTime("01:00");
+      setStartTime("16:00");
+      setEndTime("02:00");
     } else if (next === "7dias") {
       const start = new Date();
       start.setDate(now.getDate() - 6);
@@ -226,7 +226,7 @@ export function DashboardView({
             {(
               [
                 { key: "hoje", label: "Hoje" },
-                { key: "turno", label: "Turno Noite (20h–01h)" },
+                { key: "turno", label: "Turno (16h–02h)" },
                 { key: "7dias", label: "Últimos 7 dias" },
                 { key: "30dias", label: "Últimos 30 dias" },
                 { key: "personalizado", label: "Período personalizado" },
