@@ -7,7 +7,10 @@ import {
 import type { Order } from "@/types/pos";
 
 function stripAccentsForThermal(text: string): string {
-  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return text
+    .replace(/[\u00A0\u202F]/g, " ")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 }
 
 /**

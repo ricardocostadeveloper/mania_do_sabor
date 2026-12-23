@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildEscPosBytes } from "@/lib/escpos";
 import { formatThermalReceiptText } from "@/lib/format";
 import { calculateOrderItemTotals } from "@/lib/security";
 import type { Order } from "@/types/pos";
@@ -75,5 +76,9 @@ describe("Business Logic: Order Totals & Thermal Receipt (Mania do Sabor)", () =
     expect(receipt).toContain("Pagamento: Dinheiro");
     expect(receipt).toContain("Troco: R$");
     expect(receipt).toContain("TOTAL: R$");
+
+    const escposText = new TextDecoder("ascii").decode(buildEscPosBytes(order));
+    expect(escposText).toContain("R$ 33,00");
+    expect(escposText).not.toContain("R$?");
   });
 });

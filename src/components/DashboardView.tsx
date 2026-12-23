@@ -25,7 +25,7 @@ interface DashboardViewProps {
   onPrintOrder: (order: Order) => void;
 }
 
-type PresetPeriod = "hoje" | "7dias" | "30dias" | "personalizado";
+type PresetPeriod = "hoje" | "turno" | "7dias" | "30dias" | "personalizado";
 
 function toLocalDateInput(date: Date): string {
   const year = date.getFullYear();
@@ -47,6 +47,8 @@ export function DashboardView({
     return toLocalDateInput(d);
   });
   const [endDate, setEndDate] = useState<string>(todayStr);
+  const [startTime, setStartTime] = useState<string>("00:00");
+  const [endTime, setEndTime] = useState<string>("23:59");
   const [searchTerm, setSearchTerm] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(false);
@@ -58,16 +60,34 @@ export function DashboardView({
     if (next === "hoje") {
       setStartDate(end);
       setEndDate(end);
+      setStartTime("00:00");
+      setEndTime("23:59");
+    } else if (next === "turno") {
+      const start = new Date(now);
+      const finish = new Date(now);
+      if (now.getHours() < 6) {
+        start.setDate(start.getDate() - 1);
+      } else {
+        finish.setDate(finish.getDate() + 1);
+      }
+      setStartDate(toLocalDateInput(start));
+      setEndDate(toLocalDateInput(finish));
+      setStartTime("20:00");
+      setEndTime("01:00");
     } else if (next === "7dias") {
       const start = new Date();
       start.setDate(now.getDate() - 6);
       setStartDate(toLocalDateInput(start));
       setEndDate(end);
+      setStartTime("00:00");
+      setEndTime("23:59");
     } else if (next === "30dias") {
       const start = new Date();
       start.setDate(now.getDate() - 29);
       setStartDate(toLocalDateInput(start));
       setEndDate(end);
+      setStartTime("00:00");
+      setEndTime("23:59");
     }
   };
 
@@ -75,8 +95,10 @@ export function DashboardView({
     if (!startDate || !endDate) return;
     setLoading(true);
     try {
-      const start = new Date(`${startDate}T00:00:00`);
-      const end = new Date(`${endDate}T23:59:59.999`);
+      const safeStart = startTime || "00:00";
+      const safeEnd = endTime || "23:59";
+      const start = new Date(`${startDate}T${safeStart}:00`);
+      const end = new Date(`${endDate}T${safeEnd}:59.999`);
       const data = await fetchOrdersByRange(
         start.toISOString(),
         end.toISOString(),
@@ -86,7 +108,7 @@ export function DashboardView({
     } finally {
       setLoading(false);
     }
-  }, [startDate, endDate, selectedUnitId]);
+  }, [startDate, endDate, startTime, endTime, selectedUnitId]);
 
   useEffect(() => {
     void loadPeriod();
@@ -204,6 +226,7 @@ export function DashboardView({
             {(
               [
                 { key: "hoje", label: "Hoje" },
+                { key: "turno", label: "Turno Noite (20h–01h)" },
                 { key: "7dias", label: "Últimos 7 dias" },
                 { key: "30dias", label: "Últimos 30 dias" },
                 { key: "personalizado", label: "Período personalizado" },
@@ -235,6 +258,16 @@ export function DashboardView({
               }}
               className="rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 font-semibold text-stone-700"
             />
+            <input
+              type="time"
+              value={startTime}
+              onChange={(e) => {
+                setPreset("personalizado");
+                setStartTime(e.target.value);
+              }}
+              aria-label="Horário inicial"
+              className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 font-semibold text-stone-700"
+            />
             <span className="text-stone-400">até</span>
             <input
               type="date"
@@ -245,14 +278,24 @@ export function DashboardView({
               }}
               className="rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 font-semibold text-stone-700"
             />
+            <input
+              type="time"
+              value={endTime}
+              onChange={(e) => {
+                setPreset("personalizado");
+                setEndTime(e.target.value);
+              }}
+              aria-label="Horário final"
+              className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 font-semibold text-stone-700"
+            />
           </div>
         </div>
       </section>
 
       {/* KPIs do Período */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[#ff7a00]/30 bg-gradient-to-br from-stone-900 to-orange-700 p-4 text-white shadow-xs">
-          <div className="text-xs font-bold text-amber-300 uppercase">
+        <div className="rounded-2xl border border-[#0f146d]/20 bg-gradient-to-br from-[#0f146d] to-[#ff7a00] p-4 text-white shadow-xs">
+          <div className="text-xs font-bold text-orange-100 uppercase">
             Faturamento do Período
           </div>
           <div className="mt-1 text-2xl font-black">
