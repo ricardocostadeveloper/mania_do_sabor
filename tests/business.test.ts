@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildEscPosBytes } from "@/lib/escpos";
 import { formatThermalReceiptText } from "@/lib/format";
 import { calculateOrderItemTotals } from "@/lib/security";
+import { getOperationalDayRangeISO } from "@/lib/stock";
 import type { Order } from "@/types/pos";
 
 describe("Business Logic: Order Totals & Thermal Receipt (Mania do Sabor)", () => {
@@ -80,5 +81,23 @@ describe("Business Logic: Order Totals & Thermal Receipt (Mania do Sabor)", () =
     const escposText = new TextDecoder("ascii").decode(buildEscPosBytes(order));
     expect(escposText).toContain("R$ 33,00");
     expect(escposText).not.toContain("R$?");
+  });
+
+  it("keeps 16:00 to 02:00 in the same operational day and resets after 06:00", () => {
+    const open16h = getOperationalDayRangeISO(
+      new Date("2026-12-23T16:00:00.000-04:00")
+    );
+    const late0130 = getOperationalDayRangeISO(
+      new Date("2026-12-24T01:30:00.000-04:00")
+    );
+    const nextDay16h = getOperationalDayRangeISO(
+      new Date("2026-12-24T16:00:00.000-04:00")
+    );
+
+    expect(open16h.operationalDate).toBe("2026-12-23");
+    expect(late0130.operationalDate).toBe("2026-12-23");
+    expect(late0130.start).toBe(open16h.start);
+    expect(nextDay16h.operationalDate).toBe("2026-12-24");
+    expect(nextDay16h.start).not.toBe(open16h.start);
   });
 });

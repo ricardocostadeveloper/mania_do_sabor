@@ -12,6 +12,7 @@ import {
 import {
   applyStockDelta,
   extractConsumptionFromOrderItems,
+  getOperationalDayRangeISO,
   getTodayDateISO,
 } from "@/lib/stock";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -270,21 +271,49 @@ export async function POST(req: Request) {
       stockUpdates = updated.filter((u) => changedIds.includes(u.id));
     }
 
-    const { data: orderRow, error: orderErr } = await supabaseAdmin
+    const { start: opStart } = getOperationalDayRangeISO();
+    let lastOrderQuery = supabaseAdmin
       .from("orders")
-      .insert({
-        unit_id: targetUnitId,
-        created_by_name: session.name,
-        customer_name: customerName,
-        payment_method: body.payment_method,
-        cash_received: cashReceived,
-        change_amount: changeAmount,
-        order_status: "em_preparo",
-        total_amount: totalAmount,
-        notes: sanitizeText(body.notes, 200),
-      })
+      .select("order_number")
+      .gte("created_at", opStart)
+      .order("order_number", { ascending: false })
+      .limit(1);
+    if (targetUnitId) {
+      lastOrderQuery = lastOrderQuery.eq("unit_id", targetUnitId);
+    }
+    const { data: lastOrders } = await lastOrderQuery;
+    const nextOrderNumber =
+      (lastOrders && lastOrders[0] ? Number(lastOrders[0].order_number) : 0) +
+      1;
+
+    const orderPayload = {
+      unit_id: targetUnitId,
+      created_by_name: session.name,
+      customer_name: customerName,
+      payment_method: body.payment_method,
+      cash_received: cashReceived,
+      change_amount: changeAmount,
+      order_status: "em_preparo",
+      total_amount: totalAmount,
+      notes: sanitizeText(body.notes, 200),
+    };
+
+    let { data: orderRow, error: orderErr } = await supabaseAdmin
+      .from("orders")
+      .insert({ ...orderPayload, order_number: nextOrderNumber })
       .select()
       .single();
+
+    // Fallback caso a coluna order_number no Supabase ainda esteja GENERATED ALWAYS
+    if (orderErr && orderErr.code === "428C9") {
+      const retry = await supabaseAdmin
+        .from("orders")
+        .insert(orderPayload)
+        .select()
+        .single();
+      orderRow = retry.data;
+      orderErr = retry.error;
+    }
 
     if (orderErr || !orderRow) {
       return NextResponse.json(

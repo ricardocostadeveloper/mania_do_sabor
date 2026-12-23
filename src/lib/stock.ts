@@ -14,6 +14,33 @@ export function getTodayDateISO(): string {
   return `${year}-${month}-${day}`;
 }
 
+/**
+ * Retorna o intervalo ISO do "dia operacional" (virada às 06:00 no fuso UTC-4).
+ * Ideal para turnos noturnos (ex: 16:00 às 02:00): pedidos feitos após a meia-noite
+ * (até 05:59) continuam pertencendo ao mesmo expediente e à mesma sequência de comandas.
+ */
+export function getOperationalDayRangeISO(
+  now: Date = new Date(),
+  cutoffHour = 6
+): { start: string; end: string; operationalDate: string } {
+  const offsetMs = 4 * 60 * 60 * 1000; // UTC-4 (America/Manaus)
+  const local = new Date(now.getTime() - offsetMs);
+  if (local.getUTCHours() < cutoffHour) {
+    local.setUTCDate(local.getUTCDate() - 1);
+  }
+  const y = local.getUTCFullYear();
+  const m = String(local.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(local.getUTCDate()).padStart(2, "0");
+  const operationalDate = `${y}-${m}-${d}`;
+  const startDate = new Date(`${operationalDate}T0${cutoffHour}:00:00.000-04:00`);
+  const endDate = new Date(startDate.getTime() + 24 * 60 * 60 * 1000 - 1);
+  return {
+    start: startDate.toISOString(),
+    end: endDate.toISOString(),
+    operationalDate,
+  };
+}
+
 export interface StockConsumption {
   drink_id: string | null;
   dish_id: string | null;

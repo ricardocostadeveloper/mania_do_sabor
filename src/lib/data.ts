@@ -8,6 +8,7 @@ import {
   applyStockDelta,
   extractConsumptionFromCart,
   extractConsumptionFromOrderItems,
+  getOperationalDayRangeISO,
   getTodayDateISO,
 } from "@/lib/stock";
 import { isSupabaseConfigured } from "@/lib/supabase";
@@ -40,11 +41,8 @@ const LS_KEYS = {
 };
 
 function getTodayRangeISO() {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date();
-  end.setHours(23, 59, 59, 999);
-  return { start: start.toISOString(), end: end.toISOString() };
+  const { start, end } = getOperationalDayRangeISO();
+  return { start, end };
 }
 
 function readLS<T>(key: string, fallback: T): T {
@@ -747,8 +745,15 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
   }
 
   const existing = readLS<Order[]>(LS_KEYS.orders, []);
-  const nextCounter = readLS<number>(LS_KEYS.counter, 0) + 1;
-  writeLS(LS_KEYS.counter, nextCounter);
+  const { start: opStart } = getOperationalDayRangeISO();
+  const maxTodayNumber = existing
+    .filter(
+      (o) =>
+        o.created_at >= opStart &&
+        (!input.unit_id || o.unit_id === input.unit_id)
+    )
+    .reduce((max, o) => Math.max(max, Number(o.order_number) || 0), 0);
+  const nextCounter = maxTodayNumber + 1;
 
   const now = new Date().toISOString();
   const orderId = crypto.randomUUID();
